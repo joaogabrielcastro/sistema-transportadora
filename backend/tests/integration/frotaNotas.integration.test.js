@@ -235,10 +235,19 @@ test(
       assert.equal(preview.body.data.itens.length, 2);
       assert.equal(preview.body.data.numero, "99001");
 
-      const importar = await request(app)
+      // Sem filial a importação é recusada.
+      const semFilial = await request(app)
         .post("/api/notas-fiscais/importar")
         .set(session.authHeader)
         .field("payload", JSON.stringify(preview.body.data))
+        .attach("xml", Buffer.from(xml, "utf8"), "nfe.xml");
+      assert.equal(semFilial.status, 400);
+      assert.match(JSON.stringify(semFilial.body), /filial/i);
+
+      const importar = await request(app)
+        .post("/api/notas-fiscais/importar")
+        .set(session.authHeader)
+        .field("payload", JSON.stringify({ ...preview.body.data, empresa: "Solofino" }))
         .attach("xml", Buffer.from(xml, "utf8"), "nfe.xml");
 
       assert.equal(importar.status, 201, importar.body?.error);
@@ -306,6 +315,7 @@ test(
         .send({
           numero: "597",
           serie: "1",
+          empresa: "Transmotin",
           emitente: "OXIDAKAR",
           cnpj_emitente: "15.025.390/0001-21",
           data_emissao: "2026-08-12",

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Button, Card, FormField, SearchableSelect } from "./ui";
 import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
 import { FIELD_LIMITS } from "../utils/fieldLimits.js";
-import { EMPRESA_FROTA_OPTIONS } from "../utils/empresasFrota.js";
+import { EMPRESA_FROTA_OPTIONS_OBRIGATORIA } from "../utils/empresasFrota.js";
 
 function toInputDate(value) {
   if (!value) return "";
@@ -141,8 +141,15 @@ export default function NotaManualForm({
     });
   };
 
+  const [empresaErro, setEmpresaErro] = useState("");
+
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!form.empresa) {
+      setEmpresaErro("Informe a filial / empresa.");
+      document.getElementById("empresa")?.focus();
+      return;
+    }
     onSubmit({
       ...form,
       empresa: form.empresa || null,
@@ -303,10 +310,16 @@ export default function NotaManualForm({
             type="select"
             name="empresa"
             value={form.empresa}
-            onChange={(e) => setField("empresa", e.target.value)}
+            onChange={(e) => {
+              setField("empresa", e.target.value);
+              setEmpresaErro("");
+            }}
             className="mb-0"
-            options={EMPRESA_FROTA_OPTIONS}
-            helperText="Solofino, Colombocal ou Transmotin."
+            options={EMPRESA_FROTA_OPTIONS_OBRIGATORIA}
+            placeholder="Selecione a filial"
+            required
+            error={empresaErro || undefined}
+            helperText={empresaErro ? undefined : "Solofino, Colombocal ou Transmotin."}
           />
           <SearchableSelect
             label="Veículo (opcional)"

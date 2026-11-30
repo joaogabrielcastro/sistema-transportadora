@@ -7,6 +7,7 @@ import {
 
 test("notaManualSchema aceita cadastro mínimo", () => {
   const parsed = notaManualSchema.parse({
+    empresa: "Solofino",
     numero: "597",
     serie: "1",
     emitente: "OXIDAKAR",
@@ -26,6 +27,7 @@ test("notaManualSchema aceita cadastro mínimo", () => {
 
 test("notaImportSchema aceita XML sem emitente", () => {
   const parsed = notaImportSchema.parse({
+    empresa: "Solofino",
     numero: "435",
     serie: "1",
     emitente: null,
@@ -38,6 +40,7 @@ test("notaImportSchema aceita XML sem emitente", () => {
 
 test("notaImportSchema aceita data_emissao ISO da NF-e (round-trip do preview)", () => {
   const parsed = notaImportSchema.parse({
+    empresa: "Solofino",
     numero: "2467560",
     serie: "3",
     emitente: "FORNECEDOR NF-e",
@@ -49,6 +52,7 @@ test("notaImportSchema aceita data_emissao ISO da NF-e (round-trip do preview)",
 
 test("notaImportSchema aceita data_emissao ISO UTC serializada de Date", () => {
   const parsed = notaImportSchema.parse({
+    empresa: "Solofino",
     numero: "1",
     emitente: "FORNECEDOR",
     data_emissao: "2026-08-05T13:00:00.000Z",
@@ -61,6 +65,7 @@ test("notaImportSchema rejeita chave incompleta", () => {
   assert.throws(
     () =>
       notaImportSchema.parse({
+    empresa: "Solofino",
         numero: "1",
         emitente: "FORNECEDOR",
         chave_acesso: "123",
@@ -74,10 +79,24 @@ test("notaManualSchema rejeita nota sem item", () => {
   assert.throws(
     () =>
       notaManualSchema.parse({
+    empresa: "Solofino",
         numero: "1",
         emitente: "FORNECEDOR",
         itens: [],
       }),
     /ao menos um item/i,
   );
+});
+
+test("nota sem filial / empresa é recusada", () => {
+  const base = {
+    numero: "1",
+    emitente: "Fornecedor",
+    data_emissao: "2026-08-12",
+    itens: [{ descricao: "Filtro", quantidade: 1, valor_unitario: 10 }],
+  };
+  for (const empresa of [undefined, null, "", "Outra"]) {
+    assert.throws(() => notaManualSchema.parse({ ...base, empresa }), /filial/);
+  }
+  assert.equal(notaManualSchema.parse({ ...base, empresa: "colombocal" }).empresa, "Colombocal");
 });

@@ -174,7 +174,6 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, defaults
               label="Km inicial"
               name="km_inicial"
               type="number"
-              decimals={0}
               min={0}
               value={form.km_inicial}
               onChange={set("km_inicial")}
@@ -286,7 +285,6 @@ export function EncerrarViagemModal({ viagem, isOpen, onClose }) {
               label="Km final"
               name="km_final"
               type="number"
-              decimals={0}
               min={Number(viagem.km_inicial || 0)}
               value={form.km_final}
               onChange={set("km_final")}
@@ -432,11 +430,11 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
             <FormField label="Origem" name="origem" value={form.origem} onChange={set("origem")} maxLength={160} required />
             <FormField label="Destino" name="destino" value={form.destino} onChange={set("destino")} maxLength={160} required />
             <FormField label="Saída" name="saida_em" type="datetime-local" value={form.saida_em} onChange={set("saida_em")} required />
-            <FormField label="Km inicial" name="km_inicial" type="number" decimals={0} min={0} value={form.km_inicial} onChange={set("km_inicial")} required />
+            <FormField label="Km inicial" name="km_inicial" type="number" min={0} value={form.km_inicial} onChange={set("km_inicial")} required />
             {finalizada ? (
               <>
                 <FormField label="Chegada" name="chegada_em" type="datetime-local" value={form.chegada_em} onChange={set("chegada_em")} required />
-                <FormField label="Km final" name="km_final" type="number" decimals={0} min={0} value={form.km_final} onChange={set("km_final")} required />
+                <FormField label="Km final" name="km_final" type="number" min={0} value={form.km_final} onChange={set("km_final")} required />
               </>
             ) : null}
           </div>
@@ -584,7 +582,6 @@ export function DespesaModal({ viagem, despesa, isOpen, onClose, financeiroVisiv
               label="Km no lançamento (opcional)"
               name="km_registro"
               type="number"
-              decimals={0}
               min={0}
               value={form.km_registro}
               onChange={set("km_registro")}

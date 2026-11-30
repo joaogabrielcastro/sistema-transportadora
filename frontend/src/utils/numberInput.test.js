@@ -105,3 +105,18 @@ describe("regressão: 'trava em 1,00' ao digitar valor grande (display -> repars
     );
   });
 });
+
+describe("campo inteiro digitado dígito a dígito (km)", () => {
+  // Regressão: com 0 casas, "6.578" exibido era relido como decimal e virava "6,".
+  for (const maxDecimals of [null, 0]) {
+    it(`mantém o número inteiro com maxDecimals=${maxDecimals}`, () => {
+      let value = "";
+      for (const ch of "658012") {
+        const shown = formatNumberInputDisplay(value, { maxDecimals });
+        value = parseNumberInputValue(shown + ch, { maxDecimals });
+      }
+      assert.equal(value, "658012");
+      assert.equal(formatNumberInputDisplay(value, { maxDecimals }), "658.012");
+    });
+  }
+});

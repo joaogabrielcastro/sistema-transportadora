@@ -33,7 +33,8 @@ export function parseNumberInputValue(input, opts = {}) {
   const raw = String(input).trim();
   if (!raw) return "";
 
-  const allowDecimal = maxDecimals != null;
+  // 0 casas = inteiro (senão o "." de milhar exibido seria relido como decimal).
+  const allowDecimal = maxDecimals != null && maxDecimals > 0;
   const neg = raw.startsWith("-");
   let body = neg ? raw.slice(1) : raw;
 
@@ -117,7 +118,7 @@ export function formatNumberInputDisplay(value, opts = {}) {
   const neg = raw.startsWith("-");
   const body = neg ? raw.slice(1) : raw;
   const trailingDec = /[.,]$/.test(body);
-  const allowDecimal = maxDecimals != null;
+  const allowDecimal = maxDecimals != null && maxDecimals > 0;
 
   const groupInt = (digitsStr) =>
     useGrouping

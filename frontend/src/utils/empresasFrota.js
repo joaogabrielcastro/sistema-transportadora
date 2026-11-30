@@ -9,3 +9,6 @@ export const EMPRESA_FROTA_OPTIONS = [
   { value: "", label: "Não informar" },
   ...EMPRESAS_FROTA.map((e) => ({ value: e, label: e })),
 ];
+
+/** Notas fiscais: filial obrigatória (sem "Não informar"). */
+export const EMPRESA_FROTA_OPTIONS_OBRIGATORIA = EMPRESAS_FROTA.map((e) => ({ value: e, label: e }));

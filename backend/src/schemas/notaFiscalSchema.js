@@ -11,15 +11,12 @@ import { normalizeEmpresaFrota } from "../utils/empresasFrota.js";
 
 const emptyToNull = (v) => (v === "" || v === undefined ? null : v);
 
-const empresaFrotaSchema = z.preprocess(
-  (val) => {
-    if (val === undefined) return undefined;
-    if (val === "" || val === null) return null;
-    return normalizeEmpresaFrota(val);
-  },
-  z
-    .union([z.null(), z.enum(["Solofino", "Colombocal", "Transmotin"])])
-    .optional(),
+/** Nas notas a filial é obrigatória (importação XML, manual e edição). */
+const empresaFrotaObrigatoriaSchema = z.preprocess(
+  (val) => (val == null || val === "" ? undefined : normalizeEmpresaFrota(val) ?? val),
+  z.enum(["Solofino", "Colombocal", "Transmotin"], {
+    message: "Informe a filial / empresa (Solofino, Colombocal ou Transmotin).",
+  }),
 );
 
 const itemManualSchema = z.object({
@@ -80,7 +77,7 @@ export const notaManualSchema = z.object({
       .nullable(),
   ),
   observacao: observacaoOptionalSchema,
-  empresa: empresaFrotaSchema,
+  empresa: empresaFrotaObrigatoriaSchema,
   caminhao_id: z.preprocess(
     emptyToNull,
     z.coerce.number().int().positive().optional().nullable(),

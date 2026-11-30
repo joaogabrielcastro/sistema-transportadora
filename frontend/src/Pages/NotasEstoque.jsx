@@ -20,7 +20,7 @@ import {
   extractApiData,
 } from "../utils/extractApiArray.js";
 import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
-import { EMPRESA_FROTA_OPTIONS } from "../utils/empresasFrota.js";
+import { EMPRESA_FROTA_OPTIONS_OBRIGATORIA } from "../utils/empresasFrota.js";
 import NotaManualForm from "../components/NotaManualForm.jsx";
 import NotaDetailModal from "../components/NotaDetailModal.jsx";
 import { formatUnitPrice } from "../utils/formatters.js";
@@ -184,6 +184,7 @@ const NotasEstoque = () => {
   const [caminhoes, setCaminhoes] = useState([]);
   const [previewCaminhaoId, setPreviewCaminhaoId] = useState("");
   const [previewEmpresa, setPreviewEmpresa] = useState("");
+  const [previewEmpresaErro, setPreviewEmpresaErro] = useState("");
   const [filtroEstoqueCaminhao, setFiltroEstoqueCaminhao] = useState(searchParams.get("caminhao") || "");
   const [buscaNotas, setBuscaNotas] = useState(searchParams.get("nota") || "");
   const debouncedBuscaNotas = useDebouncedValue(buscaNotas, 300);
@@ -432,6 +433,11 @@ const NotasEstoque = () => {
 
   const handleImport = async () => {
     if (!preview) return;
+    if (!previewEmpresa) {
+      setPreviewEmpresaErro("Informe a filial / empresa antes de importar.");
+      document.getElementById("preview_empresa")?.focus();
+      return;
+    }
     setImporting(true);
     setErro("");
     setMsg("");
@@ -759,9 +765,15 @@ const NotasEstoque = () => {
                   type="select"
                   name="preview_empresa"
                   value={previewEmpresa}
-                  onChange={(e) => setPreviewEmpresa(e.target.value)}
-                  options={EMPRESA_FROTA_OPTIONS}
-                  helperText="Solofino, Colombocal ou Transmotin."
+                  onChange={(e) => {
+                    setPreviewEmpresa(e.target.value);
+                    setPreviewEmpresaErro("");
+                  }}
+                  options={EMPRESA_FROTA_OPTIONS_OBRIGATORIA}
+                  placeholder="Selecione a filial"
+                  required
+                  error={previewEmpresaErro || undefined}
+                  helperText={previewEmpresaErro ? undefined : "Solofino, Colombocal ou Transmotin."}
                   className="mb-0"
                 />
                 <SearchableSelect

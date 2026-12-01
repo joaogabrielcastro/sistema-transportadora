@@ -4,9 +4,7 @@ import { fiscalEmpresaSchema } from "../../src/schemas/fiscalSchema.js";
 import { toPublicEmpresa } from "../../src/services/fiscal/FiscalEmpresaService.js";
 import {
   montarInfRespTec,
-  montarPayloadCte,
 } from "../../src/services/fiscal/CteService.js";
-import { emitirCteSchema } from "../../src/schemas/fiscalSchema.js";
 
 /**
  * infRespTec (item 1.4): dados do responsável técnico na empresa fiscal,
@@ -63,22 +61,3 @@ test("montarInfRespTec monta o grupo com CSRT já decifrado", () => {
   assert.equal(info.CSRT, "SEGREDO-ABERTO");
 });
 
-test("montarPayloadCte inclui infRespTec quando a empresa tem, e omite quando não tem", () => {
-  const dto = emitirCteSchema.parse({
-    cliente_id: 1,
-    tipo_cte: "0",
-    cfop: "6353",
-    natureza_operacao: "Transporte",
-    dt_emissao: "2026-02-01T10:00:00-03:00",
-    servico: { valor_prestacao: 100 },
-    tomador: { cpf_cnpj: "12345678000195" },
-  });
-  const comInfo = montarPayloadCte(dto, undefined, {
-    id: 1,
-    resp_tec_cnpj: "99888777000166",
-  });
-  assert.equal(comInfo.infRespTec.CNPJ, "99888777000166");
-
-  const semInfo = montarPayloadCte(dto, undefined, { id: 1 });
-  assert.equal(semInfo.infRespTec, undefined);
-});

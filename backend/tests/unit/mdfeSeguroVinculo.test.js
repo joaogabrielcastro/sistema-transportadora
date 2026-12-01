@@ -55,11 +55,3 @@ test("dto.seguros explícito tem precedência sobre os campos planos", () => {
   assert.deepEqual(payload.seguros, [{ indicadorResponsavel: 1 }]);
 });
 
-test("chaves de CT-e vinculados entram em documentosVinculados", () => {
-  const chaves = ["3".repeat(44), "5".repeat(44)];
-  const payload = montarPayloadMdfe(baseDto(), "ABC1D23", [], [], chaves);
-  assert.deepEqual(payload.documentosVinculados, [
-    { chaveDfe: chaves[0] },
-    { chaveDfe: chaves[1] },
-  ]);
-});

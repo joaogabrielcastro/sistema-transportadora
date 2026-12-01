@@ -202,6 +202,21 @@ export function decidirPosFalhaEmissao(err, { postIniciado } = {}) {
   return "incerto";
 }
 
+/**
+ * Erro da Brasil NFe: { codigo, descricao, correcao } (ou texto). Vira
+ * "999 - Rejeição: ... (Correção: ...)" em vez de "[object Object]".
+ */
+export function formatarErroProvedor(e) {
+  if (e == null) return "";
+  if (typeof e !== "object") return String(e);
+  const codigo = e.codigo ?? e.Codigo;
+  const descricao = e.descricao ?? e.Descricao ?? e.mensagem ?? e.Mensagem;
+  const correcao = e.correcao ?? e.Correcao;
+  const base = [codigo, descricao].filter((v) => v != null && String(v).trim()).join(" - ");
+  if (!base) return JSON.stringify(e);
+  return correcao ? `${base} (Correção: ${correcao})` : base;
+}
+
 export function mensagemSefaz(resposta) {
   if (!resposta || typeof resposta !== "object") return null;
   if (typeof resposta.DsMotivo === "string" && resposta.DsMotivo.trim()) {
@@ -215,7 +230,7 @@ export function mensagemSefaz(resposta) {
   }
   const erros = resposta.erros ?? resposta.Erros;
   if (Array.isArray(erros) && erros.length > 0) {
-    return erros.map(String).join("; ");
+    return erros.map(formatarErroProvedor).filter(Boolean).join("; ") || null;
   }
   return null;
 }

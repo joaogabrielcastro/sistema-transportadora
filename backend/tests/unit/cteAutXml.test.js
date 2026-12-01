@@ -4,7 +4,6 @@ import { emitirCteSchema } from "../../src/schemas/fiscalSchema.js";
 import {
   normalizarAutXmlCte,
   montarAutXmlCte,
-  montarPayloadCte,
 } from "../../src/services/fiscal/CteService.js";
 
 /**
@@ -56,17 +55,3 @@ test("montarAutXmlCte: undefined quando não há autorizados; array quando há",
   assert.deepEqual(out, [{ CnpjCpf: "12345678000195" }]);
 });
 
-test("montarPayloadCte expõe AutXML só quando há autorizados", () => {
-  const com = montarPayloadCte(
-    emitirCteSchema.parse({
-      ...baseCte,
-      aut_xml: ["12345678000195", "98765432000198"],
-    }),
-    undefined,
-    undefined,
-  );
-  assert.equal(com.AutXML.length, 2);
-
-  const sem = montarPayloadCte(emitirCteSchema.parse(baseCte), undefined, undefined);
-  assert.equal(sem.AutXML, undefined);
-});

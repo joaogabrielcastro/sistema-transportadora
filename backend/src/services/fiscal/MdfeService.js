@@ -1,4 +1,10 @@
 import prisma from "../../lib/prisma.js";
+import {
+  destinoDoCte,
+  montarPayloadMdfeBrasilNfe,
+  montarTracaoMdfe,
+  pendenciasMdfe,
+} from "./brasilNfe/mdfeContrato.js";
 import { serializePrisma } from "../../utils/prismaSerialization.js";
 import { logger } from "../../utils/logger.js";
 import { config } from "../../config/index.js";
@@ -23,7 +29,6 @@ import {
   EVENTO_PRIMEIRO_SEQUENCIAL,
   extrairNumeroProtocolo,
   findOwnedOr404,
-  montarGrupoSeguro,
   montarPayloadCancelamento,
   resolveEmpresaCteMdfe,
   salvarPdfBase64,
@@ -43,7 +48,6 @@ import {
 } from "./fiscalStatus.js";
 import { resolverCiotParaDocumento } from "./ciotOperacao.js";
 
-const MODALIDADE_RODOVIARIO = 1;
 
 function badRequest(message, extra) {
   const err = new Error(message);
@@ -59,14 +63,18 @@ async function resolvePlaca(tenantId, dto) {
       select: { id: true, placa: true, tipo_veiculo: true },
     });
     if (!row) throw badRequest("Caminhão não encontrado neste tenant");
+    const dadosFiscais = await prisma.fiscal_veiculo_dados.findFirst({
+      where: { caminhao_id: row.id },
+    });
     return {
       caminhaoId: row.id,
       placa: row.placa,
       tipoVeiculo: row.tipo_veiculo ?? null,
+      dadosFiscais: dadosFiscais ?? {},
     };
   }
   if (dto.rodoviario?.placa) {
-    return { caminhaoId: null, placa: dto.rodoviario.placa, tipoVeiculo: null };
+    return { caminhaoId: null, placa: dto.rodoviario.placa, tipoVeiculo: null, dadosFiscais: {} };
   }
   throw badRequest("Informe caminhao_id ou rodoviario.placa");
 }
@@ -104,13 +112,15 @@ function montarVeicReboque({
   tipo_carroceria,
   uf,
 }) {
+  // Nomes do contrato da Brasil NFe (Rodoviario.reboques[]).
   return {
     placa: normalizePlaca(placa) ?? placa ?? undefined,
-    RENAVAM: renavam ?? undefined,
+    renavam: renavam ?? undefined,
     tara: tara_kg != null ? Number(tara_kg) : undefined,
     capKG: cap_kg != null ? Number(cap_kg) : undefined,
-    capM3: cap_m3 != null ? Number(cap_m3) : undefined,
-    tpCarroceria: tipo_carroceria ?? undefined,
+    capM3: cap_m3 != null ? Math.trunc(Number(cap_m3)) : undefined,
+    tipoCarroceria:
+      tipo_carroceria != null && tipo_carroceria !== "" ? Number(tipo_carroceria) : undefined,
     uf: uf ? String(uf).toUpperCase() : undefined,
   };
 }
@@ -362,15 +372,22 @@ export function validarProdPredMdfe(dto) {
  */
 export function calcularTotMdfe(ctes) {
   const lista = Array.isArray(ctes) ? ctes : [];
+  // vCarga é o valor da MERCADORIA transportada (não o valor do frete).
   const vCarga = lista.reduce(
     (soma, c) =>
-      soma + (Number(c.valor_frete ?? c.valor_carga ?? 0) || 0),
+      soma +
+      (Number(c.valor_carga ?? c.payload_json?.carga?.valor_carga ?? 0) || 0),
+    0,
+  );
+  // Peso bruto: soma do peso informado em cada CT-e (carga.peso em kg).
+  const qCarga = lista.reduce(
+    (soma, c) => soma + (Number(c.payload_json?.carga?.peso ?? 0) || 0),
     0,
   );
   return {
     qCTe: lista.length,
     vCarga: vCarga || undefined,
-    qCarga: undefined,
+    qCarga: qCarga || undefined,
   };
 }
 
@@ -443,12 +460,20 @@ export function colunasCancelamentoMdfe(justificativa, resposta) {
  * provedor: SÓ `tipoAmbiente`, `chave`, `protocolo`, `numeroSequencial` — nada
  * de UF / município / data manual. Função pura.
  */
-export function montarPayloadEncerrarMdfe(mdfe) {
+export function montarPayloadEncerrarMdfe(mdfe, dados = {}) {
+  // Município/UF/data são opcionais na API (sem eles, vale o último município
+  // de descarregamento e a data do envio). UF só vai junto com o município.
+  const cod = dados?.codigo_municipio ? Number(String(dados.codigo_municipio).replace(/\D/g, "")) : undefined;
   return {
     tipoAmbiente: config.fiscal.ambiente,
     chave: mdfe?.chave_acesso ?? undefined,
     protocolo: mdfe?.numero_protocolo ?? undefined,
     numeroSequencial: EVENTO_PRIMEIRO_SEQUENCIAL,
+    codMunicipio: cod || undefined,
+    uf: cod && dados?.uf ? String(dados.uf).toUpperCase() : undefined,
+    dataEncerramento: dados?.data_encerramento
+      ? new Date(dados.data_encerramento).toISOString().slice(0, 10)
+      : undefined,
   };
 }
 
@@ -527,137 +552,35 @@ export function montarInfLotacaoMdfe(infLotacao) {
   };
 }
 
-export function montarPayloadMdfe(
-  dto,
-  placa,
-  condutores,
-  reboques = [],
-  chavesCteVinculados = [],
-  tot,
-  identificadorInterno,
-) {
+export function montarPayloadMdfe(dto, ctx = {}) {
   const {
-    placa: _p,
-    condutores: _c,
-    reboques: _r,
-    ...restRodoviario
-  } = dto.rodoviario ?? {};
-
-  const infANTT =
-    dto.inf_antt && Object.keys(dto.inf_antt).length > 0
-      ? {
-          RNTRC: dto.inf_antt.rntrc ?? undefined,
-          infCIOT: dto.inf_antt.ciot ?? undefined,
-          valePedagio: dto.inf_antt.vale_pedagio ?? undefined,
-        }
-      : undefined;
-
-  // Grupo pagamentos[] (0.1) — CONFIRMADO no payload real do provedor. Os dados
-  // bancários / PIX da instituição de pagamento vão como `infoBancaria` DENTRO
-  // de `pagamentos[]`, não no infANTT. Só entra quando algum campo tem valor.
-  // Campos do provedor: codBanco / codAgencia / cnpjInstituicaoPagamento / pix.
-  const pagamentos = montarPagamentosMdfe(dto);
-
-  const prodPred = dto.prod_pred
-    ? {
-        xProd: dto.prod_pred.descricao ?? undefined,
-        NCM: dto.prod_pred.ncm ?? undefined,
-        tpCarga: dto.prod_pred.tp_carga ?? undefined,
-        // c_ean / infLotacao (0.3) — CONFIRMADO no payload real do provedor.
-        cEan: dto.prod_pred.c_ean ?? undefined,
-        infLotacao: montarInfLotacaoMdfe(dto.prod_pred.inf_lotacao),
-      }
-    : (dto.produto_predominante ?? undefined);
-
-  const infMunCarrega = Array.isArray(dto.municipios_carrega)
-    ? dto.municipios_carrega.map((m) => ({
-        cMunCarrega: m.codigo_municipio,
-        xMunCarrega: m.nome_municipio ?? undefined,
-      }))
-    : undefined;
-
-  // infMunDescarga (2.1): documentos vinculados agrupados por município de
-  // descarga. Só entra no payload quando o DTO traz `municipios_descarga`;
-  // senão, segue a lista plana `documentosVinculados` (comportamento atual).
-  const infMunDescarga = Array.isArray(dto.municipios_descarga)
-    ? dto.municipios_descarga.map((m) => {
-        const docs = Array.isArray(m.documentos) ? m.documentos : [];
-        const infCTe = docs
-          .filter((d) => d.tipo === "cte" && d.chave)
-          .map((d) => ({ chCTe: d.chave }));
-        const infNFe = docs
-          .filter((d) => d.tipo === "nfe" && d.chave)
-          .map((d) => ({ chNFe: d.chave }));
-        const infMDFeTransp = docs
-          .filter((d) => d.tipo === "mdfe" && d.chave)
-          .map((d) => ({ chMDFe: d.chave }));
-        return {
-          cMunDescarga: m.codigo_municipio,
-          xMunDescarga: m.nome_municipio ?? undefined,
-          ...(infCTe.length > 0 ? { infCTe } : {}),
-          ...(infNFe.length > 0 ? { infNFe } : {}),
-          ...(infMDFeTransp.length > 0 ? { infMDFeTransp } : {}),
-        };
-      })
-    : undefined;
-
-  const ide =
-    dto.ide && Object.keys(dto.ide).length > 0
-      ? {
-          UFIni: dto.ide.uf_ini ?? undefined,
-          UFFim: dto.ide.uf_fim ?? undefined,
-          dhIniViagem: dto.ide.dh_ini_viagem ?? undefined,
-          tpTransp: dto.ide.tp_transp ?? undefined,
-          modal: dto.ide.modal ?? undefined,
-        }
-      : undefined;
-
-  return {
-    serie: dto.serie ?? undefined,
-    numero: dto.numero ?? undefined,
-    codigo: dto.codigo ?? undefined,
-    IdentificadorInterno: identificadorInterno ?? undefined,
-    tipoAmbiente: config.fiscal.ambiente,
-    tipoEmitente: dto.tipo_emitente ?? undefined,
-    DataEmissao: dto.data_emissao,
-    ufCarregamento: dto.uf_carregamento,
-    ufDescarregamento: dto.uf_descarregamento,
-    modalidade: dto.modalidade ?? MODALIDADE_RODOVIARIO,
-    // tot (2.3): quando há CT-e vinculados, os totais calculados têm precedência
-    // sobre valor/peso informados manualmente; sem vínculo, mantém o DTO.
-    valor: (tot?.vCarga ?? dto.valor) ?? undefined,
-    peso: (tot?.qCarga ?? dto.peso) ?? undefined,
-    Rodoviario: {
-      ...restRodoviario,
-      placa,
-      condutores,
-      ...(reboques.length > 0 ? { veicReboque: reboques } : {}),
-    },
-    infANTT,
-    ...(pagamentos ? { pagamentos } : {}),
-    ide,
-    ...(infMunCarrega && infMunCarrega.length > 0 ? { infMunCarrega } : {}),
-    ...(infMunDescarga && infMunDescarga.length > 0 ? { infMunDescarga } : {}),
-    tot: tot
-      ? {
-          qCTe: tot.qCTe,
-          vCarga: tot.vCarga ?? undefined,
-          qCarga: tot.qCarga ?? undefined,
-        }
-      : undefined,
-    seguros: montarGrupoSeguro(dto),
-    carregamentos: dto.carregamentos ?? undefined,
-    descarregamentos: dto.descarregamentos ?? undefined,
-    // Chaves dos CT-e vinculados a este MDF-e. O agrupamento por município de
-    // descarga (infMunDescarga) do provedor NÃO foi confirmado em sandbox —
-    // enviado como lista de chaves em `documentosVinculados`. Ver relatório.
-    documentosVinculados:
-      chavesCteVinculados.length > 0
-        ? chavesCteVinculados.map((chaveDfe) => ({ chaveDfe }))
-        : undefined,
-    percursoUfs: dto.percurso_ufs ?? undefined,
-    produtoPredominante: prodPred,
-  };
+    placa,
+    tipoVeiculo,
+    dadosFiscais = {},
+    condutores = [],
+    reboques = [],
+    ctesVinculados = { chaves: [], ctes: [] },
+    tot,
+    identificadorInterno,
+    cnpjEmitente,
+    contratantes = [],
+  } = ctx;
+  const ctesDestino = (ctesVinculados.ctes ?? []).map((c) => ({
+    chave: c.chave_acesso,
+    ...destinoDoCte(c.payload_json),
+  }));
+  return montarPayloadMdfeBrasilNfe(dto, {
+    ambiente: config.fiscal.ambiente,
+    identificadorInterno,
+    tracao: montarTracaoMdfe({ placa, tipoVeiculo, dados: dadosFiscais, override: dto.rodoviario ?? {} }),
+    condutores,
+    reboques,
+    ctesDestino,
+    // Com CT-e vinculados, os totais deles têm precedência sobre o informado.
+    totais: { valor: tot?.vCarga, peso: tot?.qCarga },
+    cnpjEmitente,
+    contratantes: dto.tipo_emitente === 2 ? [] : contratantes,
+  });
 }
 
 /**
@@ -679,6 +602,8 @@ async function resolveCtesVinculados(tenantId, cteIds, { mdfeId } = {}) {
       manifesto_id: true,
       valor_frete: true,
       valor_carga: true,
+      cliente_id: true,
+      payload_json: true,
     },
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -798,7 +723,7 @@ export async function persistirRelacionamentosMdfe(
 
 async function prepararEmissaoMdfe(tenantId, mdfeRow) {
   const dto = emitirMdfeSchema.parse(mdfeRow.payload_json ?? {});
-  const { caminhaoId, placa, tipoVeiculo } = await resolvePlaca(tenantId, dto);
+  const { caminhaoId, placa, tipoVeiculo, dadosFiscais } = await resolvePlaca(tenantId, dto);
   const { motoristaId, condutores } = await resolveCondutores(tenantId, dto);
   const reboques = await resolveReboques(
     tenantId,
@@ -830,15 +755,36 @@ async function prepararEmissaoMdfe(tenantId, mdfeRow) {
     ctesVinculados.ids.length > 0
       ? calcularTotMdfe(ctesVinculados.ctes)
       : undefined;
-  const payload = montarPayloadMdfe(
-    dto,
+  // Contratantes (infContratante): os tomadores dos CT-e vinculados.
+  const clienteIds = [...new Set(ctesVinculados.ctes.map((c) => c.cliente_id).filter(Boolean))];
+  const clientes = clienteIds.length
+    ? await prisma.fiscal_clientes.findMany({
+        where: { id: { in: clienteIds }, tenant_id: Number(tenantId) },
+        select: { id: true, cnpj_cpf: true, razao_social: true },
+      })
+    : [];
+  const contratantes = clientes.map((c) => ({
+    cpfCnpj: String(c.cnpj_cpf).replace(/\D/g, ""),
+    nome: c.razao_social,
+  }));
+  const payload = montarPayloadMdfe(dto, {
     placa,
+    tipoVeiculo,
+    dadosFiscais,
     condutores,
     reboques,
-    ctesVinculados.chaves,
+    ctesVinculados,
     tot,
-    identificadorInternoMdfe(mdfeRow.id),
-  );
+    identificadorInterno: identificadorInternoMdfe(mdfeRow.id),
+    cnpjEmitente: empresa.cnpj,
+    contratantes,
+  });
+  const pendencias = pendenciasMdfe(dto, payload);
+  if (pendencias.length > 0) {
+    throw badRequest(`Faltam dados para emitir o MDF-e: ${pendencias.join("; ")}.`, {
+      pendencias,
+    });
+  }
   return {
     dto,
     caminhaoId,
@@ -1269,7 +1215,7 @@ export class MdfeService {
     let resposta;
     try {
       resposta = await BrasilNFeClient.encerrarManifestoTransporte(
-        montarPayloadEncerrarMdfe(mdfe),
+        montarPayloadEncerrarMdfe(mdfe, dados),
         token,
       );
     } catch (err) {

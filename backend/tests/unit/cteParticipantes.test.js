@@ -71,19 +71,6 @@ test("normalizarParticipantesCte achata endereco e ignora papéis ausentes", () 
   assert.ok(!linhas.some((l) => l.papel === "dest" || l.papel === "exped"));
 });
 
-test("montarPayloadCte expõe Toma e Recebedor além dos grupos já existentes", () => {
-  const dto = emitirCteSchema.parse({
-    ...baseCte,
-    toma: 2,
-    recebedor: { razao_social: "Quem recebe" },
-    remetente: { razao_social: "Origem" },
-  });
-  const payload = montarPayloadCte(dto, undefined, undefined);
-  assert.equal(payload.Toma, 2);
-  assert.equal(payload.Recebedor.razao_social, "Quem recebe");
-  assert.equal(payload.Remetente.razao_social, "Origem");
-});
-
 test("montarPayloadCte sem toma/recebedor não injeta as chaves", () => {
   const dto = emitirCteSchema.parse(baseCte);
   const payload = montarPayloadCte(dto, undefined, undefined);

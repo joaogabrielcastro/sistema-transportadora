@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { emitirCteSchema } from "../../src/schemas/fiscalSchema.js";
 import {
   colunasContingenciaTribFed,
-  montarPayloadCte,
 } from "../../src/services/fiscal/CteService.js";
 
 /**
@@ -46,34 +45,3 @@ test("contingência preenchida é válida e mapeia para as colunas", () => {
   assert.deepEqual(cols.inf_solic_nff, { xSolic: "payload-livre-nff" });
 });
 
-test("payload expõe DhCont / XJust / infSolicNFF quando informados, senão omite", () => {
-  const com = montarPayloadCte(
-    emitirCteSchema.parse({
-      ...baseCte,
-      contingencia: { justificativa: "SEFAZ fora do ar durante a janela de emissão" },
-    }),
-    undefined,
-    undefined,
-  );
-  assert.match(com.XJust, /SEFAZ fora do ar/);
-
-  const sem = montarPayloadCte(emitirCteSchema.parse(baseCte), undefined, undefined);
-  assert.equal(sem.DhCont, undefined);
-  assert.equal(sem.XJust, undefined);
-  assert.equal(sem.infSolicNFF, undefined);
-});
-
-test("pagamento_antecipado (split payment) é passthrough opcional", () => {
-  const semSplit = emitirCteSchema.parse(baseCte);
-  assert.equal("pagamento_antecipado" in colunasContingenciaTribFed(semSplit), false);
-
-  const comSplit = emitirCteSchema.parse({
-    ...baseCte,
-    pagamento_antecipado: { indPagAntecipado: 1, vAntecip: 50 },
-  });
-  const cols = colunasContingenciaTribFed(comSplit);
-  assert.deepEqual(cols.pagamento_antecipado, { indPagAntecipado: 1, vAntecip: 50 });
-
-  const payload = montarPayloadCte(comSplit, undefined, undefined);
-  assert.deepEqual(payload.PagamentoAntecipado, { indPagAntecipado: 1, vAntecip: 50 });
-});

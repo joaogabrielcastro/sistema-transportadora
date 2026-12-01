@@ -1,4 +1,12 @@
 import prisma from "../../lib/prisma.js";
+import {
+  montarCargaCte,
+  montarModalCte as montarModalCteContrato,
+  montarPayloadCteBrasilNfe,
+  montarServicoCte,
+  pendenciasCte,
+  resolverMunicipiosPrestacao,
+} from "./brasilNfe/cteContrato.js";
 import { serializePrisma } from "../../utils/prismaSerialization.js";
 import { logger } from "../../utils/logger.js";
 import { config } from "../../config/index.js";
@@ -39,14 +47,6 @@ import {
   prazoCancelamentoExpirado,
   STATUS_RASCUNHO_EDITAVEL,
 } from "./fiscalStatus.js";
-
-const MODELO_DOCUMENTO_CTE = 57;
-
-function toInt(value) {
-  if (value == null || value === "") return undefined;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : undefined;
-}
 
 // Grupo imp.IBSCBS do CT-e 4.0 (Reforma Tributária) passou a ser exigido em
 // produção pela SEFAZ a partir desta data para emitentes fora do Simples
@@ -460,33 +460,8 @@ function colunasImpostoCarga(dto) {
  * `quantidades` (infQ) já fluem pelo spread de `dto.carga`.
  */
 export function montarCarga(dto) {
-  const base = dto.carga ? { ...dto.carga } : undefined;
-  const extras = [];
-  if (dto.chave_nfe_referenciada) {
-    extras.push({ chave: dto.chave_nfe_referenciada });
-  }
-  if (Array.isArray(dto.documentos)) {
-    for (const d of dto.documentos) {
-      if (d.tipo === "nfe" && d.chave) {
-        extras.push({ chave: d.chave });
-      } else if (d.tipo === "nf") {
-        extras.push({
-          numero: d.numero ?? undefined,
-          serie: d.serie ?? undefined,
-          dataEmissao: d.data_emissao ?? undefined,
-          valor: d.valor ?? undefined,
-        });
-      } else {
-        extras.push({ ...d });
-      }
-    }
-  }
-  if (extras.length === 0) return base;
-  const carga = base ?? {};
-  const documentos = Array.isArray(carga.documentos)
-    ? [...carga.documentos, ...extras]
-    : [...extras];
-  return { ...carga, documentos };
+  // Contrato oficial (Carga.ValorTotal / ProdutoPredominante / Detalhes / Documentos).
+  return montarCargaCte(dto);
 }
 
 /**
@@ -495,13 +470,9 @@ export function montarCarga(dto) {
  * sobrescrever um infCiot já enviado.
  */
 export function montarModalCte(dto) {
-  const modal =
-    dto.modal && typeof dto.modal === "object" ? { ...dto.modal } : {};
-  const ciot = dto.ciot ? String(dto.ciot).replace(/\D/g, "") : "";
-  if (ciot && !modal.infCiot) {
-    modal.infCiot = [{ CIOT: ciot }];
-  }
-  return Object.keys(modal).length ? modal : undefined;
+  // Contrato oficial: { Tipo: 1, Rodoviario: { OCCs } }. O CIOT não existe no
+  // CT-e 4.00 (vai no MDF-e).
+  return montarModalCteContrato(dto);
 }
 
 /**
@@ -517,19 +488,8 @@ export function montarModalCte(dto) {
  * provedor.
  */
 export function montarServico(dto) {
-  const servico = dto.servico ?? undefined;
-  const componentes = Array.isArray(servico?.componentes)
-    ? servico.componentes
-    : [];
-  if (componentes.length === 0) return servico;
-  const { componentes: _c, ...rest } = servico;
-  return {
-    ...rest,
-    Componentes: componentes.map((c) => ({
-      Nome: c.nome,
-      Valor: c.valor ?? undefined,
-    })),
-  };
+  // Contrato oficial (Tipo, municípios de início/fim, ValorPrestacao, Componentes).
+  return montarServicoCte(dto);
 }
 
 /**
@@ -539,62 +499,21 @@ export function montarServico(dto) {
  * OBS: o nome exato do campo do CT-e referenciado no JSON do provedor NÃO foi
  * confirmado em sandbox (ver relatório) — enviado como `ChaveCteReferenciado`.
  */
-export function montarPayloadCte(dto, chaveReferenciada, empresa, identificadorInterno) {
-  return {
-    ModeloDocumento: MODELO_DOCUMENTO_CTE,
-    TipoAmbiente: config.fiscal.ambiente,
-    // 1 = emissão normal. Contingência (tpEmis 6/7/8) e CCe/inutilização
-    // NÃO estão implementadas — PENDÊNCIA EXTERNA / A10.
-    TpEmis: toInt(dto.tp_emis) ?? 1,
-    TipoCte: toInt(dto.tipo_cte),
-    IdentificadorInterno: identificadorInterno ?? undefined,
-    // Chave do CT-e original. Mantido o campo genérico (nome exato do provedor
-    // ainda não confirmado em sandbox) + os grupos explícitos infCteComp (tipo
-    // 1) e infCteSub (tipo 3, com indAlteraToma) — item 1.5.
-    ChaveCteReferenciado: chaveReferenciada ?? undefined,
-    infCteComp:
-      dto.tipo_cte === "1" && chaveReferenciada
-        ? { chave: chaveReferenciada }
-        : undefined,
-    infCteSub:
-      dto.tipo_cte === "3" && chaveReferenciada
-        ? {
-            chave: chaveReferenciada,
-            indAlteraToma: dto.ind_alt_toma === true ? 1 : undefined,
-          }
-        : undefined,
-    Cfop: toInt(dto.cfop),
-    NaturezaOperacao: dto.natureza_operacao,
-    DtEmissao: dto.dt_emissao,
-    Observacao: dto.observacao ?? undefined,
-    Retira: dto.retira ?? undefined,
-    UFIni: dto.uf_ini ?? undefined,
-    UFFim: dto.uf_fim ?? undefined,
-    Emit: montarEmit(empresa),
-    infRespTec: montarInfRespTec(empresa),
-    Modal: montarModalCte(dto),
-    Ciot: dto.ciot || undefined,
-    Carga: montarCarga(dto),
-    Imposto: montarImpCte(dto),
-    Servico: montarServico(dto),
-    Seg: montarSegCte(dto),
-    // autXML (1.1): terceiros autorizados a baixar o XML. Nome do campo no JSON
-    // do provedor não confirmado em sandbox — enviado conservador (ver relatório).
-    AutXML: montarAutXmlCte(dto),
-    // Contingência (1.2): dhCont / xJust / infSolicNFF. infSolicNFF é repassado
-    // como veio (estrutura pendente do XSD oficial).
-    DhCont: dto.contingencia?.dh_contingencia ?? undefined,
-    XJust: dto.contingencia?.justificativa ?? undefined,
-    infSolicNFF: dto.contingencia?.inf_solic_nff ?? undefined,
-    // Preparação split payment / pagamento antecipado (1.3) — passthrough puro.
-    PagamentoAntecipado: dto.pagamento_antecipado ?? undefined,
-    Toma: dto.toma ?? undefined,
-    Tomador: dto.tomador,
-    Destinatario: dto.destinatario ?? undefined,
-    Remetente: dto.remetente ?? undefined,
-    Expedidor: dto.expedidor ?? undefined,
-    Recebedor: dto.recebedor ?? undefined,
-  };
+export function montarPayloadCte(
+  dto,
+  chaveReferenciada,
+  empresa,
+  identificadorInterno,
+  { tomadorNome } = {},
+) {
+  void empresa; // emitente, CRT e responsável técnico vêm do cadastro na Brasil NFe
+  return montarPayloadCteBrasilNfe(dto, {
+    chaveReferenciada,
+    ambiente: config.fiscal.ambiente,
+    identificadorInterno,
+    tomadorNome,
+    imposto: montarImpCte(dto),
+  });
 }
 
 /**
@@ -767,6 +686,11 @@ async function prepararEmissaoCte(tenantId, cte) {
   if (ciotRef.contrato_frete_id) dto.contrato_frete_id = ciotRef.contrato_frete_id;
 
   assertEmpresaCrt(empresa);
+  // UF de início/fim da prestação: quando não vieram, saem dos endereços
+  // (mesma regra do município de início/fim no payload).
+  const mun = resolverMunicipiosPrestacao(dto);
+  if (!dto.uf_ini && mun.ufInicio) dto.uf_ini = mun.ufInicio;
+  if (!dto.uf_fim && mun.ufFim) dto.uf_fim = mun.ufFim;
   const documentos = normalizarDocumentosCte(dto);
   validarImpostoCte(dto, empresa, dto.dt_emissao);
   validarIcmsUfFimCte(dto);
@@ -787,7 +711,15 @@ async function prepararEmissaoCte(tenantId, cte) {
     chaveReferenciada,
     empresaComRespTec,
     identificadorInternoCte(cte.id),
+    { tomadorNome: cliente.razao_social },
   );
+  const pendencias = pendenciasCte(dto, payload);
+  if (pendencias.length > 0) {
+    throw badRequest(
+      `Faltam dados para emitir o CT-e: ${pendencias.join("; ")}.`,
+      { pendencias },
+    );
+  }
 
   return {
     dto,

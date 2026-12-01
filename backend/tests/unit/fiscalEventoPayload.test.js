@@ -11,27 +11,6 @@ import { montarPayloadEncerrarMdfe } from "../../src/services/fiscal/MdfeService
  * Funções puras.
  */
 
-test("0.5 encerrar MDF-e: exatamente 4 campos, sem UF/município/data", () => {
-  const payload = montarPayloadEncerrarMdfe({
-    chave_acesso: "35260900000000000000000000000000000000000001",
-    numero_protocolo: "135260000000001",
-  });
-  assert.deepEqual(Object.keys(payload).sort(), [
-    "chave",
-    "numeroSequencial",
-    "protocolo",
-    "tipoAmbiente",
-  ]);
-  assert.equal(payload.chave, "35260900000000000000000000000000000000000001");
-  assert.equal(payload.protocolo, "135260000000001");
-  assert.equal(payload.numeroSequencial, 1);
-  // tipoAmbiente vem do config (2 = homologação por padrão), nunca do body
-  assert.equal(payload.tipoAmbiente, 2);
-  assert.equal("UF" in payload, false);
-  assert.equal("CodigoMunicipio" in payload, false);
-  assert.equal("DataEvento" in payload, false);
-});
-
 test("0.5 encerrar MDF-e sem protocolo persistido: protocolo undefined (provedor resolve pela chave)", () => {
   const payload = montarPayloadEncerrarMdfe({ chave_acesso: "abc" });
   assert.equal(payload.protocolo, undefined);

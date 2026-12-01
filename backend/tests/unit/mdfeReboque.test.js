@@ -68,7 +68,7 @@ test("carreta sozinha não exige reboque", async () => {
   assert.deepEqual(out, []);
 });
 
-test("cavalo com carreta vinculada válida -> monta veicReboque no payload", async () => {
+test("cavalo com carreta vinculada válida -> monta Rodoviario.reboques no payload", async () => {
   await withStubs(
     {
       vinculos: [{ carreta_id: 20, ordem: 1 }],
@@ -95,21 +95,22 @@ test("cavalo com carreta vinculada válida -> monta veicReboque no payload", asy
       assert.equal(reboques.length, 1);
       assert.deepEqual(reboques[0], {
         placa: "RBQ1D23",
-        RENAVAM: "12345678901",
+        renavam: "12345678901",
         tara: 7000,
         capKG: 25000,
         capM3: 90,
-        tpCarroceria: "03",
+        tipoCarroceria: 3,
         uf: "SP",
       });
 
+      // Contrato da Brasil NFe: Rodoviario.reboques[] (não veicReboque).
       const payload = montarPayloadMdfe(
         { data_emissao: "2026-08-31T12:00:00Z", rodoviario: {} },
-        "CAV1D23",
-        [{ nome: "Fulano", cpf: "11122233344" }],
-        reboques,
+        { placa: "CAV1D23", tipoVeiculo: "cavalo", condutores: [{ nome: "Fulano", cpf: "11122233344" }], reboques },
       );
-      assert.deepEqual(payload.Rodoviario.veicReboque, reboques);
+      assert.deepEqual(payload.Rodoviario.reboques, reboques);
+      assert.equal(payload.Rodoviario.veicReboque, undefined);
+      assert.equal(payload.Rodoviario.tipoRodado, 3, "cavalo mecânico");
     },
   );
 });
@@ -126,7 +127,7 @@ function dadosCarreta(id) {
   };
 }
 
-test("bitrem: cavalo com 2 carretas vinculadas -> 2 entradas em veicReboque", async () => {
+test("bitrem: cavalo com 2 carretas vinculadas -> 2 entradas em Rodoviario.reboques", async () => {
   await withStubs(
     {
       vinculos: [
@@ -154,11 +155,9 @@ test("bitrem: cavalo com 2 carretas vinculadas -> 2 entradas em veicReboque", as
 
       const payload = montarPayloadMdfe(
         { data_emissao: "2026-08-31T12:00:00Z", rodoviario: {} },
-        "CAV1D23",
-        [{ nome: "Fulano", cpf: "11122233344" }],
-        reboques,
+        { placa: "CAV1D23", tipoVeiculo: "cavalo", condutores: [{ nome: "Fulano", cpf: "11122233344" }], reboques },
       );
-      assert.equal(payload.Rodoviario.veicReboque.length, 2);
+      assert.equal(payload.Rodoviario.reboques.length, 2);
     },
   );
 });
@@ -378,7 +377,7 @@ test("cavalo sem vínculo mas com rodoviario.reboques manual -> usa o fallback",
     assert.equal(reboques.length, 1);
     assert.equal(reboques[0].placa, "MAN1D23");
     assert.equal(reboques[0].tara, 6000);
-    assert.equal(reboques[0].tpCarroceria, "02");
+    assert.equal(reboques[0].tipoCarroceria, 2);
   });
 });
 

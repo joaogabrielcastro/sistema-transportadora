@@ -27,6 +27,19 @@ function payloadCteRascunho(clienteId, extras = {}) {
     dt_emissao: new Date().toISOString(),
     servico: { valor_prestacao: 150 },
     tomador: { cpf_cnpj: "12345678000195" },
+    // Dados mínimos que a SEFAZ exige: remetente/destinatário com município
+    // (início/fim da prestação) e carga com valor, produto e peso.
+    remetente: {
+      cnpj_cpf: "12345678000195",
+      razao_social: "Remetente Teste",
+      endereco: { codigo_municipio: "3550308", nome_municipio: "São Paulo", uf: "SP" },
+    },
+    destinatario: {
+      cnpj_cpf: "11222333000181",
+      razao_social: "Destino Teste",
+      endereco: { codigo_municipio: "3304557", nome_municipio: "Rio de Janeiro", uf: "RJ" },
+    },
+    carga: { valor_carga: 10000, produto_predominante: "Peças", peso: 1200 },
     chave_nfe_referenciada: CHAVE_NFE_TESTE,
     ...extras,
   };

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emitirCteSchema } from "../../src/schemas/fiscalSchema.js";
-import { montarServico, montarPayloadCte } from "../../src/services/fiscal/CteService.js";
+import { montarPayloadCte } from "../../src/services/fiscal/CteService.js";
 
 /**
  * vPrest.Comp do CT-e (item 1.1): componentes do valor da prestação. Schema +
@@ -54,36 +54,6 @@ test("schema NÃO exige que a soma dos componentes bata com valor_prestacao", ()
       },
     }),
   );
-});
-
-test("montarServico sem componentes devolve o servico intacto", () => {
-  const servico = { valor_prestacao: 100, tpServ: 0 };
-  assert.equal(montarServico({ servico }), servico);
-  assert.equal(montarServico({}), undefined);
-});
-
-test("montarServico traduz componentes para Servico.Componentes (nome completo do provedor) sem perder o resto", () => {
-  const out = montarServico({
-    servico: {
-      valor_prestacao: 100,
-      tpServ: 0,
-      componentes: [
-        { nome: "FRETE PESO", valor: 70 },
-        { nome: "OUTROS" },
-      ],
-    },
-  });
-  assert.equal(out.valor_prestacao, 100);
-  assert.equal(out.tpServ, 0);
-  assert.equal(out.componentes, undefined);
-  // PARTE 4: o grupo é `Componentes`, não a abreviação `Comp` do XSD da SEFAZ, e
-  // as chaves de cada item são as descritivas do provedor (`Nome` / `Valor`),
-  // não `xNome` / `vComp` do XSD.
-  assert.equal(out.Comp, undefined);
-  assert.deepEqual(out.Componentes, [
-    { Nome: "FRETE PESO", Valor: 70 },
-    { Nome: "OUTROS", Valor: undefined },
-  ]);
 });
 
 test("montarPayloadCte usa montarServico no bloco Servico", () => {

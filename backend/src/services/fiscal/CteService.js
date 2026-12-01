@@ -96,22 +96,60 @@ export function assertEmpresaCrt(empresa) {
  */
 export function validarImpostoCte(dto, empresa, dtEmissao) {
   if (regimeSimplesNacional(empresa?.crt)) return;
+  validarIcmsRegimeNormal(dto);
   const emissao = new Date(dtEmissao);
   if (Number.isNaN(emissao.getTime()) || emissao < IBSCBS_OBRIGATORIO_DESDE) {
     return;
   }
+  // Contrato da Brasil NFe (imp.IBSCBS): o CST sai dos 3 primeiros dígitos da
+  // classificação tributária (padrão 000001) e a base, quando vazia, é o valor
+  // da prestação. O que a API precisa de fato são as alíquotas.
   const ibs = dto.ibscbs ?? {};
-  const temValor =
-    ibs.base != null ||
-    ibs.cbs_valor != null ||
-    ibs.ibs_uf_valor != null ||
-    ibs.ibs_mun_valor != null ||
-    ibs.valor_total != null;
-  if (!ibs.cst || !temValor) {
+  const faltam = [
+    ["ibs_uf_aliquota", "alíquota do IBS UF"],
+    ["ibs_mun_aliquota", "alíquota do IBS Município"],
+    ["cbs_aliquota", "alíquota da CBS"],
+  ]
+    .filter(([campo]) => ibs[campo] == null)
+    .map(([, rotulo]) => rotulo);
+  if (faltam.length > 0) {
     throw badRequest(
-      "Grupo IBS/CBS (imp.IBSCBS) é obrigatório para emitente fora do Simples " +
-        "Nacional desde 05/01/2026 — informe ibscbs.cst e os valores de IBS/CBS.",
+      "Grupo IBS/CBS (Reforma Tributária) é obrigatório para empresa do regime " +
+        "normal (Lucro Real/Presumido) desde 05/01/2026 — informe: " +
+        `${faltam.join(", ")}. A classificação tributária é opcional (padrão 000001).`,
     );
+  }
+}
+
+/** CSTs de ICMS em que a base, a alíquota e o valor são obrigatórios. */
+const ICMS_CST_TRIBUTADO = new Set(["00", "20"]);
+
+/**
+ * Regime normal (CRT 3): a Brasil NFe só preenche o ICMS sozinha no Simples
+ * Nacional (CST 90). Fora dele o CT-e precisa do CST e, se tributado (00/20),
+ * de base, alíquota e valor (e da redução da base no 20).
+ */
+export function validarIcmsRegimeNormal(dto) {
+  const icms = dto.icms ?? {};
+  const cst = icms.cst ? String(icms.cst).padStart(2, "0") : null;
+  if (!cst) {
+    throw badRequest(
+      "Empresa do regime normal (Lucro Real/Presumido): informe o CST do ICMS do " +
+        "CT-e (ex.: 00 tributado, 40 isento, 41 não tributado, 90 outros).",
+    );
+  }
+  if (ICMS_CST_TRIBUTADO.has(cst)) {
+    const faltam = [
+      ["base", "base de cálculo"],
+      ["aliquota", "alíquota"],
+      ["valor", "valor do ICMS"],
+      ...(cst === "20" ? [["reducao_base", "percentual de redução da base"]] : []),
+    ]
+      .filter(([campo]) => icms[campo] == null)
+      .map(([, rotulo]) => rotulo);
+    if (faltam.length > 0) {
+      throw badRequest(`ICMS com CST ${cst}: informe ${faltam.join(", ")}.`);
+    }
   }
 }
 

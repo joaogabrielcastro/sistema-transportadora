@@ -34,6 +34,7 @@ import {
   empresaFiscalSemCrt,
   exigeGrupoIbsCbs,
   mostrarDifalCte,
+  pendenciasImpostoRegimeNormal,
   somenteDigitos,
   tiposDocumentoConflitantes,
 } from "../../utils/fiscalForms.js";
@@ -643,15 +644,25 @@ export default function CteForm({
     empresaFiscal?.crt,
     form.dt_emissao || undefined,
   );
-  const ibsCbsTemValor = [
-    form.ibscbs_base,
-    form.ibscbs_ibs_uf_valor,
-    form.ibscbs_ibs_mun_valor,
-    form.ibscbs_cbs_valor,
-    form.ibscbs_valor_total,
-  ].some((v) => String(v).trim() !== "");
-  const ibsCbsIncompleto =
-    mostrarIbsCbs && (!form.ibscbs_cst.trim() || !ibsCbsTemValor);
+  // Regime normal (Lucro Real/Presumido): ICMS e alíquotas de IBS/CBS.
+  const pendImposto = pendenciasImpostoRegimeNormal({
+    crt: empresaFiscal?.crt,
+    dtEmissao: form.dt_emissao || undefined,
+    icms: {
+      cst: form.icms_cst,
+      base: form.icms_base,
+      aliquota: form.icms_aliquota,
+      valor: form.icms_valor,
+      reducao_base: form.icms_reducao_base,
+    },
+    ibscbs: {
+      ibs_uf_aliquota: form.ibscbs_ibs_uf_aliquota,
+      ibs_mun_aliquota: form.ibscbs_ibs_mun_aliquota,
+      cbs_aliquota: form.ibscbs_cbs_aliquota,
+    },
+  });
+  const icmsIncompleto = pendImposto.icms.length > 0;
+  const ibsCbsIncompleto = mostrarIbsCbs && pendImposto.ibscbs.length > 0;
 
   // --- item 1.2: documentos vinculados (infDoc) ---
   const chaveLegadaDigits = somenteDigitos(form.chave_nfe_referenciada);
@@ -1029,6 +1040,7 @@ export default function CteForm({
     chaveLegadaInvalida ||
     totalDocumentos < 1 ||
     quantidadesValidas.length < 1 ||
+    icmsIncompleto ||
     ibsCbsIncompleto ||
     difalIncompleto;
 
@@ -1602,9 +1614,18 @@ export default function CteForm({
         {/* Item 1.1 — imp.ICMS */}
         {/* ------------------------------------------------------------------ */}
         <div className="rounded-lg border border-border p-4 space-y-4">
-          <p className="text-sm font-medium text-text-primary">
-            Imposto — ICMS (grupo imp)
-          </p>
+          <div>
+            <p className="text-sm font-medium text-text-primary">
+              Imposto — ICMS (grupo imp)
+            </p>
+            {!empresaFiscalSemCrt(empresaFiscal) && Number(empresaFiscal?.crt) === 3 ? (
+              <p className="text-xs text-text-secondary">
+                Empresa do regime normal (Lucro Real/Presumido): informe o CST. Em
+                00 (tributado) e 20 (redução de base), também base, alíquota e
+                valor. No Simples Nacional a Brasil NFe preenche sozinha.
+              </p>
+            ) : null}
+          </div>
           <div className="grid gap-4 md:grid-cols-3">
             <FormField
               label="CST"
@@ -1646,6 +1667,11 @@ export default function CteForm({
               className="mb-0"
             />
           </div>
+          {icmsIncompleto && (
+            <p className="text-xs text-danger">
+              Falta no ICMS: {pendImposto.icms.join(", ")}.
+            </p>
+          )}
         </div>
 
         {/* ------------------------------------------------------------------ */}
@@ -1659,9 +1685,10 @@ export default function CteForm({
               </p>
               <p className="text-xs text-text-secondary">
                 Exigido para emitente em Regime Normal (CRT 3) desde 05/01/2026.
-                Informe o CST, a classificação tributária, a base e as alíquotas
-                — o provedor usa esses campos no grupo imp.IBSCBS. Os valores
-                calculados ficam só no registro interno.
+                Obrigatórias: as três alíquotas (IBS UF, IBS Município e CBS).
+                CST e classificação são opcionais — a Brasil NFe usa 000001
+                (tributação integral) e o valor da prestação como base quando
+                ficam vazios. Os valores calculados ficam só no registro interno.
               </p>
             </div>
             <div className="grid gap-4 md:grid-cols-3">
@@ -1677,11 +1704,6 @@ export default function CteForm({
                 placeholder="Ex.: 000"
                 inputMode="numeric"
                 maxLength={3}
-                error={
-                  ibsCbsIncompleto && !form.ibscbs_cst.trim()
-                    ? "Informe o CST do grupo IBS/CBS."
-                    : undefined
-                }
                 className="mb-0"
               />
               <FormField
@@ -1790,9 +1812,9 @@ export default function CteForm({
                 className="mb-0"
               />
             </div>
-            {ibsCbsIncompleto && form.ibscbs_cst.trim() && (
+            {ibsCbsIncompleto && (
               <p className="text-xs text-danger">
-                Informe ao menos um valor de IBS/CBS.
+                Falta no IBS/CBS: {pendImposto.ibscbs.join(", ")}.
               </p>
             )}
             <p className="text-xs text-text-secondary">

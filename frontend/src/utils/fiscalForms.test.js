@@ -10,6 +10,7 @@ import {
   documentoInfDocValido,
   mdfeExigeGruposAntt,
   mostrarDifalCte,
+  pendenciasImpostoRegimeNormal,
 } from "./fiscalForms.js";
 
 // Corpo de 43 dígitos "3" -> DV módulo 11 = 6 (mesma conta do backend).
@@ -183,5 +184,33 @@ describe("mdfeExigeGruposAntt", () => {
     assert.equal(mdfeExigeGruposAntt(""), false);
     assert.equal(mdfeExigeGruposAntt(null), false);
     assert.equal(mdfeExigeGruposAntt(undefined), false);
+  });
+});
+
+describe("pendenciasImpostoRegimeNormal (Lucro Real / Presumido)", () => {
+  const depois = "2026-12-01T10:00:00-03:00";
+  const aliquotas = { ibs_uf_aliquota: "0,1", ibs_mun_aliquota: "0", cbs_aliquota: "0,9" };
+
+  it("Simples Nacional não tem pendência de imposto", () => {
+    assert.deepEqual(pendenciasImpostoRegimeNormal({ crt: 1, dtEmissao: depois }), { icms: [], ibscbs: [] });
+  });
+
+  it("regime normal exige CST do ICMS e as três alíquotas de IBS/CBS", () => {
+    const p = pendenciasImpostoRegimeNormal({ crt: 3, dtEmissao: depois });
+    assert.deepEqual(p.icms, ["CST do ICMS"]);
+    assert.deepEqual(p.ibscbs, ["alíquota IBS UF", "alíquota IBS Município", "alíquota CBS"]);
+  });
+
+  it("CST 00 exige base, alíquota e valor; 40 não; alíquota 0 conta como informada", () => {
+    const p00 = pendenciasImpostoRegimeNormal({ crt: 3, dtEmissao: depois, icms: { cst: "00", base: "1000" }, ibscbs: aliquotas });
+    assert.deepEqual(p00.icms, ["alíquota", "valor do ICMS"]);
+    assert.deepEqual(p00.ibscbs, []);
+    const p40 = pendenciasImpostoRegimeNormal({ crt: 3, dtEmissao: depois, icms: { cst: "40" }, ibscbs: aliquotas });
+    assert.deepEqual(p40, { icms: [], ibscbs: [] });
+  });
+
+  it("antes de 05/01/2026 só o ICMS é cobrado", () => {
+    const p = pendenciasImpostoRegimeNormal({ crt: 3, dtEmissao: "2025-12-20T10:00:00-03:00", icms: { cst: "41" } });
+    assert.deepEqual(p, { icms: [], ibscbs: [] });
   });
 });

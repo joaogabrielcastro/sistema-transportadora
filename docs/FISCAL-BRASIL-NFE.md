@@ -39,6 +39,15 @@ Antes de transmitir, o sistema lista em português o que falta (`pendenciasCte` 
 `tests/unit/cteContratoBrasilNfe.test.js` e `tests/unit/mdfeContratoBrasilNfe.test.js`.
 
 Simples Nacional: a Brasil NFe usa CST 90 automaticamente (não precisa informar ICMS).
+
+Regime normal (Lucro Real / Presumido, CRT 3) — cobrado antes de enviar, na tela e na API:
+
+- **ICMS**: CST obrigatório; em 00 e 20, base, alíquota e valor (20 também a
+  redução da base). 40/41/90 sem valores.
+- **IBS/CBS** (desde 05/01/2026): as alíquotas de IBS UF, IBS Município e CBS.
+  CST e classificação tributária (cClassTrib) são opcionais: a Brasil NFe usa
+  `000001` e o valor da prestação como base. As alíquotas e o CST do ICMS de
+  cada operação vêm do contador do cliente — o sistema não as calcula.
 NF em papel (modelo 1/1A) não existe no contrato da API — o CT-e é recusado com aviso.
 
 ## Checklist para colocar um cliente em produção

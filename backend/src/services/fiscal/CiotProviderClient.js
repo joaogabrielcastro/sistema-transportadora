@@ -17,7 +17,11 @@ import { logger } from "../../utils/logger.js";
  * fiscal_empresas.certificado_pfx_path / certificado_senha decifrada).
  *
  * O ambiente (homologação vs produção) vem de config.fiscal.ciotBaseUrl,
- * NUNCA do body da requisição.
+ * NUNCA do body da requisição. Para a API PEF da ANTT (DCS PEF v1.2):
+ *   homologação: https://appservices-hml.antt.gov.br/pefServices/api
+ *   produção:    https://appservices.antt.gov.br/pefServices/api
+ * Cada serviço é POST {base}/{nomeDoServico}. Os corpos são montados em
+ * ./antt/ciotContrato.js.
  */
 
 function serviceUnavailable(message) {
@@ -137,6 +141,12 @@ export const CiotProviderClient = {
   },
   encerrarOperacaoTransporte(payload, certificado) {
     return postJson("/EncerramentoOperacaoTransporte", payload, certificado);
+  },
+  retificarOperacaoTransporte(payload, certificado) {
+    return postJson("/RetificacaoOperacaoTransporte", payload, certificado);
+  },
+  consultarFrotaTransportador(payload, certificado) {
+    return postJson("/ConsultarFrotaTransportador", payload, certificado);
   },
   consultarSituacaoTransportador(payload, certificado) {
     return postJson("/ConsultarSituacaoTransportador", payload, certificado);

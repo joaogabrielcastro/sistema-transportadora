@@ -261,7 +261,7 @@ describe("fiscalSchema", () => {
     );
   });
 
-  it("CIOT exige de 2 a 5 veículos", () => {
+  it("CIOT aceita de 1 a 5 veículos (DCS PEF 1.2, B49)", () => {
     const base = {
       fiscal_empresa_id: 1,
       tipo_operacao: 3,
@@ -277,6 +277,11 @@ describe("fiscalSchema", () => {
       inf_pagamento: [{ tipo_pagamento: 1, valor: 1000 }],
       veiculos: [{ placa: "ABC1D23", rntrc_veiculo: "123456789", numero_eixos: 5 }],
     };
-    assert.throws(() => declararCiotSchema.parse(base));
+    const v = base.veiculos[0];
+    assert.doesNotThrow(() => declararCiotSchema.parse(base));
+    assert.throws(() => declararCiotSchema.parse({ ...base, veiculos: [] }));
+    assert.throws(() =>
+      declararCiotSchema.parse({ ...base, veiculos: [v, v, v, v, v, v] }),
+    );
   });
 });

@@ -249,9 +249,53 @@ Se a gravação do XML falhar após autorização, o documento permanece autoriz
 - Contingência FS-DA / SVC (`tpEmis` diferente de 1). O payload envia
   `TpEmis=1` (emissão normal). Não inventamos eventos da SEFAZ.
 
-CIOT: o provedor real ainda **não está definido**. `FISCAL_CIOT_URL` é
-obrigatória para registrar. Não considere CIOT pronto para produção até
-haver contrato de API, mTLS homologado e teste real.
+CIOT: ver a seção "CIOT direto na ANTT (DCS PEF v1.2)" abaixo. Não
+considere CIOT pronto para produção até passar pela homologação da ANTT com o
+certificado do cliente.
+
+## CIOT direto na ANTT (DCS PEF v1.2)
+
+O sistema monta as mensagens no formato do manual DCS PEF v1.2 da ANTT
+(`backend/src/services/fiscal/antt/ciotContrato.js`) e chama os serviços
+REST/JSON da ANTT com o certificado A1 da empresa (mTLS):
+
+| Ação no sistema | Serviço ANTT |
+|---|---|
+| Registrar CIOT | `DeclaracaoOperacaoTransporte` |
+| Cancelar (até 24h após o início) | `CancelamentoOperacaoTransporte` |
+| Encerrar | `EncerramentoOperacaoTransporte` |
+| Retificar (não vale para lotação) | `RetificacaoOperacaoTransporte` |
+| Consultas | `ConsultarSituacaoTransportador`, `ConsultarFrotaTransportador`, `ConsultarCIOTGerado` |
+
+O número da operação (`IdOperacaoTransporte`) é gerado pelo serviço oficial da
+ANTT, o mesmo que a DLL `GeradorCIOTShared.dll` chama (regra B4).
+
+### Variáveis de ambiente (Coolify)
+
+| Variável | Homologação | Produção |
+|---|---|---|
+| `FISCAL_CIOT_URL` | `https://appservices-hml.antt.gov.br/pefServices/api` | `https://appservices.antt.gov.br/pefServices/api` |
+| `FISCAL_CIOT_GERADOR_URL` | `https://appservices-hml.antt.gov.br/pefServices` | `https://mtcuybq605.execute-api.sa-east-1.amazonaws.com/api-ciot-prd/GeradorCIOT` |
+| `FISCAL_CIOT_GERADOR_CHAVE` | chave fornecida pela ANTT (segredo, nunca no repositório) | a mesma |
+
+### Limites de quem declara direto na ANTT
+
+- A transportadora (ETC) só declara as viagens que ela mesma faz: o
+  contratado é o CNPJ do certificado e os veículos precisam estar na frota
+  dela no RNTRC. O sistema bloqueia antes de enviar se não for assim.
+- TAC-Agregado e contratação de autônomos exigem uma instituição de
+  pagamento (IPEF); por isso a opção TAC-Agregado não é enviada direto.
+- Pagamento por cartão (meio 1) não é aceito para ETC direto (regra B118).
+- O `AvisoTransportador` devolvido pela ANTT aparece no detalhe do contrato e
+  deve ser repassado ao transportador.
+
+### Conferir na homologação
+
+1. Formato do peso no encerramento de lotação: o manual traz `PesoCarga` na
+   tabela e `DadosCarga.PesoTotalCarga` no exemplo; enviamos os dois.
+2. Se a resposta da declaração traz o número do CIOT com o dígito verificador
+   ou se ele precisa ser montado a partir do código + verificador.
+3. Mensagens de rejeição reais para ajustar os textos de erro.
 
 ## Rotas da API (prefixo `/api/fiscal`)
 

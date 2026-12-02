@@ -22,7 +22,14 @@ describe("CIOT concorrência no registrar", () => {
       tenant_id: 1,
       status: "aberto",
       fiscal_empresa_id: 9,
-      tipo_operacao: 3,
+      tipo_operacao: 2,
+      cpf_cnpj_destinatario: "12345678000195",
+      origem_destino: {
+        codigo_municipio_origem: "4106902",
+        codigo_municipio_destino: "4118204",
+        distancia_percorrida: 90,
+      },
+      dados_carga: { codigo_natureza_carga: "0001", peso_carga: 1000, codigo_tipo_carga: 5 },
       cpf_cnpj_contratado: "11222333000181",
       cpf_cnpj_contratante: "12345678000195",
       rntrc_contratado: "123456789",
@@ -36,7 +43,16 @@ describe("CIOT concorrência no registrar", () => {
         { placa: "ABC1D23", rntrc_veiculo: "123456789", numero_eixos: 3 },
         { placa: "XYZ2E34", rntrc_veiculo: "123456789", numero_eixos: 2 },
       ],
-      inf_pagamento: [{ tipo_pagamento: 1, valor: 1000 }],
+      inf_pagamento: [
+        {
+          meio_pagamento: 2,
+          ind_pagamento: 0,
+          codigo_banco: "001",
+          numero_agencia: "1234",
+          numero_conta: "56789",
+          valor: 1000,
+        },
+      ],
     };
     const ciot = {
       id: 1,
@@ -54,6 +70,8 @@ describe("CIOT concorrência no registrar", () => {
     const origFindContrato = prisma.fiscal_contratos_frete.findFirst;
     const origFindEmpresa = prisma.fiscal_empresas.findFirst;
     const origUpdate = prisma.fiscal_ciots.update;
+    const origFindCiot = prisma.fiscal_ciots.findFirst;
+    prisma.fiscal_ciots.findFirst = async () => ciot;
     const origDeclarar = CiotProviderClient.declararOperacaoTransporte;
 
     prisma.fiscal_contratos_frete.findFirst = async () => contrato;
@@ -88,6 +106,7 @@ describe("CIOT concorrência no registrar", () => {
       prisma.fiscal_contratos_frete.findFirst = origFindContrato;
       prisma.fiscal_empresas.findFirst = origFindEmpresa;
       prisma.fiscal_ciots.update = origUpdate;
+      prisma.fiscal_ciots.findFirst = origFindCiot;
       CiotProviderClient.declararOperacaoTransporte = origDeclarar;
     }
   });

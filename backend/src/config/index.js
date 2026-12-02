@@ -204,6 +204,17 @@ export const config = {
     get ciotBaseUrl() {
       return (process.env.FISCAL_CIOT_URL || "").trim().replace(/\/$/, "");
     },
+    /**
+     * Gerador oficial do IdOperacaoTransporte (o mesmo serviço que a DLL
+     * GeradorCIOTShared da ANTT chama). Ver services/fiscal/antt/GeradorIdOperacaoAntt.js.
+     */
+    get ciotGeradorUrl() {
+      return (process.env.FISCAL_CIOT_GERADOR_URL || "").trim().replace(/\/$/, "");
+    },
+    /** Chave de acesso do gerador (segredo — só por variável de ambiente). */
+    get ciotGeradorChave() {
+      return (process.env.FISCAL_CIOT_GERADOR_CHAVE || "").trim();
+    },
     /** Identificador do provedor gravado no registro de CIOT (não no contrato). */
     get ciotProvider() {
       return (process.env.FISCAL_CIOT_PROVIDER || "antt").trim() || "antt";

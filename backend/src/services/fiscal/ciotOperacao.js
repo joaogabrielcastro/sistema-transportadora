@@ -89,6 +89,9 @@ export function serializeCiot(ciot) {
     cancelled_at: s.cancelled_at ?? null,
     error_code: s.error_code ?? null,
     error_message: s.error_message ?? null,
+    // Aviso da ANTT ao contratado: quando existe, mostrar e imprimir é
+    // obrigatório (DCS PEF v1.2, saída da declaração, campo 6).
+    aviso_transportador: s.response_data?.AvisoTransportador || null,
     response_data: s.response_data ?? null,
     criado_em: s.criado_em,
     atualizado_em: s.atualizado_em ?? null,

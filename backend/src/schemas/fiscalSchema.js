@@ -929,12 +929,32 @@ const veiculoDeclaracaoSchema = z
   })
   .catchall(z.any());
 
+// InfPagamento (DCS PEF v1.2, item 16). meio_pagamento = TipoPagamento da
+// ANTT (1 cartão IP, 2 conta corrente, 3 poupança, 4 conta pagamento,
+// 5 outros, 6 PIX); ind_pagamento 0 = à vista / 1 = a prazo.
+// tipo_pagamento é o campo antigo (0 antecipado / 1 à vista / 2 a prazo),
+// mantido para os contratos já gravados.
 const infPagamentoSchema = z
   .object({
-    tipo_pagamento: z.number().int(),
+    tipo_pagamento: z.number().int().optional().nullable(),
+    meio_pagamento: z.number().int().min(1).max(6).optional().nullable(),
+    ind_pagamento: z.union([z.literal(0), z.literal(1)]).optional().nullable(),
+    cpf_cnpj_creditado: optionalCpfCnpj,
+    codigo_banco: z.string().trim().max(3).optional().nullable(),
+    numero_agencia: z.string().trim().max(10).optional().nullable(),
+    numero_conta: z.string().trim().max(20).optional().nullable(),
+    chave_pix: z.string().trim().max(77).optional().nullable(),
+    identificador_pix: z.string().trim().max(32).optional().nullable(),
+    codigo_pagamento: z.string().trim().max(50).optional().nullable(),
+    numero_parcela: z.number().int().positive().optional().nullable(),
+    data_vencimento: isoDateish.optional().nullable(),
     valor: z.number().positive(),
   })
-  .catchall(z.any());
+  .catchall(z.any())
+  .refine((p) => p.meio_pagamento != null || p.tipo_pagamento != null, {
+    message: "Informe o meio de pagamento",
+    path: ["meio_pagamento"],
+  });
 
 export const declararCiotSchema = z
   .object({
@@ -970,11 +990,25 @@ export const declararCiotSchema = z
     data_declaracao: isoDateish.optional(),
     data_inicio_viagem: isoDateish,
     data_fim_viagem: isoDateish,
-    veiculos: z.array(veiculoDeclaracaoSchema).min(2).max(5),
+    // DCS PEF v1.2: de 1 a 5 veículos (B49); o primeiro é o automotor.
+    veiculos: z.array(veiculoDeclaracaoSchema).min(1).max(5),
+    // Declaração em contingência (ANTT fora do ar). Informada na hora de
+    // registrar; não fica gravada no contrato.
+    ind_contingencia: z.boolean().optional(),
+    justificativa_contingencia: z.string().trim().max(255).optional().nullable(),
+    // Origem/destino: município IBGE, CEP ou coordenadas (o mesmo tipo nos
+    // dois lados) + distância em km. Obrigatório em lotação e fracionada.
     origem_destino: z
       .object({
-        codigo_municipio_origem: z.string().trim().min(1),
-        codigo_municipio_destino: z.string().trim().min(1),
+        codigo_municipio_origem: z.string().trim().max(7).optional().nullable(),
+        codigo_municipio_destino: z.string().trim().max(7).optional().nullable(),
+        cep_origem: z.string().trim().max(9).optional().nullable(),
+        cep_destino: z.string().trim().max(9).optional().nullable(),
+        latitude_origem: z.number().optional().nullable(),
+        longitude_origem: z.number().optional().nullable(),
+        latitude_destino: z.number().optional().nullable(),
+        longitude_destino: z.number().optional().nullable(),
+        distancia_percorrida: z.number().int().positive().optional().nullable(),
       })
       .catchall(z.any())
       .optional()
@@ -1005,8 +1039,14 @@ export const declararCiotSchema = z
       .catchall(z.any())
       .optional()
       .nullable(),
+    // Indicadores do DCS PEF v1.2 (item 17, obrigatórios em lotação).
+    // possui_rastreamento / possui_seguro_carga são os campos antigos,
+    // mantidos para os contratos já gravados (não vão para a ANTT).
     inf_indicadores_operacionais: z
       .object({
+        ind_alto_desempenho: z.boolean().optional(),
+        ind_retorno_vazio: z.boolean().optional(),
+        composicao_veicular: z.boolean().optional(),
         possui_rastreamento: z.boolean().optional(),
         possui_seguro_carga: z.boolean().optional(),
       })
@@ -1065,6 +1105,41 @@ export const contratoFreteSchema = declararCiotSchema;
 
 export const consultarSituacaoTransportadorSchema = z.object({
   fiscal_empresa_id: z.number().int().positive(),
-  cpf_cnpj: digits(14),
-  rntrc: digits(9),
+  cpf_cnpj: cpfCnpj,
+  rntrc: z.string().trim().regex(/^\d{8,9}$/, "RNTRC com 8 ou 9 dígitos"),
+});
+
+export const consultarFrotaTransportadorSchema =
+  consultarSituacaoTransportadorSchema.extend({
+    placas: z.array(z.string().trim().min(7).max(8)).min(1).max(5),
+  });
+
+const viagemTacAgregadoSchema = z
+  .object({
+    codigo_municipio_origem: z.string().trim().max(7).optional().nullable(),
+    codigo_municipio_destino: z.string().trim().max(7).optional().nullable(),
+    cep_origem: z.string().trim().max(9).optional().nullable(),
+    cep_destino: z.string().trim().max(9).optional().nullable(),
+    distancia_percorrida: z.number().int().positive(),
+    qtd_viagens: z.number().int().positive(),
+  })
+  .catchall(z.any());
+
+// Encerramento do CIOT (DCS PEF v1.2, serviço 06). Corpo opcional: lotação
+// usa o peso gravado no contrato quando peso_carga não vem.
+export const encerrarCiotSchema = z
+  .object({
+    peso_carga: z.number().positive().optional().nullable(),
+    viagens: z.array(viagemTacAgregadoSchema).optional(),
+  })
+  .partial()
+  .optional()
+  .nullable();
+
+// Retificação do CIOT (serviço 05): só fracionada e TAC-Agregado (B121).
+export const retificarCiotSchema = z.object({
+  valor_frete: z.number().positive().optional(),
+  data_fim_viagem: isoDateish.optional(),
+  origem_destino: looseObject.optional(),
+  dados_carga: looseObject.optional(),
 });

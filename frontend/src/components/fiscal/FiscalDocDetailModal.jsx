@@ -79,6 +79,17 @@ export default function FiscalDocDetailModal({
             </Alert>
           )}
 
+          {isContrato && doc?.ciot?.aviso_transportador && (
+            <Alert type="warning" title="Aviso da ANTT ao transportador">
+              <p className="mt-1 whitespace-pre-wrap text-sm">
+                {doc.ciot.aviso_transportador}
+              </p>
+              <p className="mt-1 text-xs">
+                A ANTT pede que este aviso seja repassado ao transportador.
+              </p>
+            </Alert>
+          )}
+
           {doc ? (
             <div className="rounded-lg border border-border px-4 py-2">
               {isContrato ? (

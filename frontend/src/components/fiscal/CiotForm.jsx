@@ -10,7 +10,10 @@ import { buscarSugestaoContratoDoCte } from "../../hooks";
 import { parseApiError } from "../../lib/apiClient.js";
 import {
   TIPO_OPERACAO_CIOT,
-  TIPO_PAGAMENTO_CIOT,
+  IND_PAGAMENTO_CIOT,
+  MEIO_PAGAMENTO_CIOT,
+  meioPedeConta,
+  meioPedePix,
   exigeDestinatarioCargaCiot,
   exigeIndicadoresCiot,
   montarPayloadCiot,
@@ -35,7 +38,17 @@ function todayDate() {
 }
 
 const novoVeiculo = () => ({ placa: "", rntrc_veiculo: "", numero_eixos: "" });
-const novoPagamento = (valor = "") => ({ tipo_pagamento: "1", valor });
+const novoPagamento = (valor = "") => ({
+  meio_pagamento: "6",
+  ind_pagamento: "0",
+  valor,
+  chave_pix: "",
+  codigo_banco: "",
+  numero_agencia: "",
+  numero_conta: "",
+  cpf_cnpj_creditado: "",
+  data_vencimento: "",
+});
 
 const emptyForm = {
   fiscal_empresa_id: "",
@@ -56,12 +69,15 @@ const emptyForm = {
   data_fim_viagem: todayDate(),
   codigo_municipio_origem: "",
   codigo_municipio_destino: "",
+  cep_origem: "",
+  cep_destino: "",
+  distancia_percorrida: "",
   codigo_natureza_carga: "",
   peso_carga: "",
   codigo_tipo_carga: "1",
   carga_ncm: "",
-  possui_rastreamento: false,
-  possui_seguro_carga: false,
+  ind_alto_desempenho: false,
+  ind_retorno_vazio: false,
 };
 
 /**
@@ -99,8 +115,10 @@ export default function CiotForm({
       return {
         ...f,
         fiscal_empresa_id: String(empresaAtiva.id),
-        cpf_cnpj_contratante: f.cpf_cnpj_contratante || empresaAtiva.cnpj || "",
-        rntrc_contratante: f.rntrc_contratante || empresaAtiva.rntrc || "",
+        // Pela API da ANTT a transportadora declara o transporte que ela
+        // mesma faz: o CNPJ do certificado é o contratado.
+        cpf_cnpj_contratado: f.cpf_cnpj_contratado || empresaAtiva.cnpj || "",
+        rntrc_contratado: f.rntrc_contratado || empresaAtiva.rntrc || "",
       };
     });
   }, [empresaAtiva]);
@@ -304,7 +322,7 @@ export default function CiotForm({
                 onChange={(v) => set("fiscal_empresa_id", v)}
                 options={empresaOptions}
                 placeholder="Selecione a empresa emissora"
-                helperText="O CNPJ desta empresa precisa ser o contratado ou o contratante."
+                helperText="Pela ANTT, a transportadora declara as viagens que ela mesma faz: este CNPJ é o contratado."
               />
               <FormField
                 label="Tipo de operação"
@@ -365,7 +383,7 @@ export default function CiotForm({
                 }
               />
               <CpfCnpjField
-                label="CPF/CNPJ do contratante"
+                label="CPF/CNPJ do contratante (quem paga o frete)"
                 required
                 value={form.cpf_cnpj_contratante}
                 onChange={(e) => set("cpf_cnpj_contratante", e.target.value)}
@@ -474,6 +492,31 @@ export default function CiotForm({
                     }
                   />
                   <FormField
+                    label="Distância (km)"
+                    type="number"
+                    required
+                    min={1}
+                    step="1"
+                    useGrouping={false}
+                    value={form.distancia_percorrida}
+                    onChange={(e) => set("distancia_percorrida", e.target.value)}
+                  />
+                  <FormField
+                    label="CEP origem (opcional)"
+                    inputMode="numeric"
+                    maxLength={9}
+                    helperText="Obrigatório se origem e destino forem no mesmo município."
+                    value={form.cep_origem}
+                    onChange={(e) => set("cep_origem", e.target.value.replace(/[^\d-]/g, "").slice(0, 9))}
+                  />
+                  <FormField
+                    label="CEP destino (opcional)"
+                    inputMode="numeric"
+                    maxLength={9}
+                    value={form.cep_destino}
+                    onChange={(e) => set("cep_destino", e.target.value.replace(/[^\d-]/g, "").slice(0, 9))}
+                  />
+                  <FormField
                     label="Natureza da carga"
                     required
                     maxLength={20}
@@ -521,19 +564,22 @@ export default function CiotForm({
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
-                    checked={form.possui_rastreamento}
-                    onChange={(e) => set("possui_rastreamento", e.target.checked)}
+                    checked={form.ind_retorno_vazio}
+                    onChange={(e) => set("ind_retorno_vazio", e.target.checked)}
                   />
-                  Possui rastreamento
+                  O caminhão volta vazio
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
-                    checked={form.possui_seguro_carga}
-                    onChange={(e) => set("possui_seguro_carga", e.target.checked)}
+                    checked={form.ind_alto_desempenho}
+                    onChange={(e) => set("ind_alto_desempenho", e.target.checked)}
                   />
-                  Possui seguro da carga
+                  Operação de alto desempenho
                 </label>
+                <p className="text-xs text-text-secondary">
+                  Composição veicular (cavalo + carreta) é marcada sozinha quando há mais de um veículo.
+                </p>
               </div>
             )}
 
@@ -550,7 +596,7 @@ export default function CiotForm({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-text-primary">
-                  Veículos (2 a 5)
+                  Veículos (1 a 5, o primeiro é o caminhão ou cavalo)
                 </p>
                 <Button
                   type="button"
@@ -594,7 +640,7 @@ export default function CiotForm({
                     value={v.numero_eixos}
                     onChange={(e) => setVeiculo(idx, "numero_eixos", e.target.value)}
                   />
-                  {veiculos.length > 2 && (
+                  {veiculos.length > 1 && (
                     <div className="flex items-end">
                       <Button
                         type="button"
@@ -627,22 +673,81 @@ export default function CiotForm({
                 </Button>
               </div>
               {pagamentos.map((p, idx) => (
-                <div key={idx} className="grid gap-3 md:grid-cols-3">
+                <div key={idx} className="grid gap-3 rounded-lg border border-border p-3 md:grid-cols-3">
                   <FormField
-                    label="Tipo de pagamento"
+                    label="Meio de pagamento"
                     type="select"
                     required
-                    value={p.tipo_pagamento}
-                    onChange={(e) =>
-                      setPagamento(idx, "tipo_pagamento", e.target.value)
-                    }
-                    options={TIPO_PAGAMENTO_CIOT}
+                    value={p.meio_pagamento}
+                    onChange={(e) => setPagamento(idx, "meio_pagamento", e.target.value)}
+                    options={MEIO_PAGAMENTO_CIOT}
+                  />
+                  <FormField
+                    label="Quando"
+                    type="select"
+                    required
+                    value={p.ind_pagamento}
+                    onChange={(e) => setPagamento(idx, "ind_pagamento", e.target.value)}
+                    options={IND_PAGAMENTO_CIOT}
                   />
                   <MoneyField
                     label="Valor"
                     required
                     value={p.valor}
                     onChange={(e) => setPagamento(idx, "valor", e.target.value)}
+                  />
+                  {meioPedePix(p.meio_pagamento) && (
+                    <FormField
+                      label="Chave PIX"
+                      required
+                      maxLength={77}
+                      value={p.chave_pix}
+                      onChange={(e) => setPagamento(idx, "chave_pix", e.target.value)}
+                    />
+                  )}
+                  {meioPedeConta(p.meio_pagamento) && (
+                    <>
+                      <FormField
+                        label="Banco (código)"
+                        required
+                        inputMode="numeric"
+                        maxLength={3}
+                        helperText="Ex.: 001, 237, 341"
+                        value={p.codigo_banco}
+                        onChange={(e) =>
+                          setPagamento(idx, "codigo_banco", e.target.value.replace(/\D/g, "").slice(0, 3))
+                        }
+                      />
+                      <FormField
+                        label="Agência"
+                        required
+                        maxLength={10}
+                        value={p.numero_agencia}
+                        onChange={(e) => setPagamento(idx, "numero_agencia", e.target.value)}
+                      />
+                      <FormField
+                        label="Conta"
+                        required
+                        maxLength={20}
+                        value={p.numero_conta}
+                        onChange={(e) => setPagamento(idx, "numero_conta", e.target.value)}
+                      />
+                    </>
+                  )}
+                  {String(p.ind_pagamento) === "1" && (
+                    <FormField
+                      label="Vencimento"
+                      type="date"
+                      required
+                      value={p.data_vencimento}
+                      onChange={(e) => setPagamento(idx, "data_vencimento", e.target.value)}
+                    />
+                  )}
+                  <CpfCnpjField
+                    label="Quem recebe (opcional)"
+                    helperText="Em branco = o contratado."
+                    value={p.cpf_cnpj_creditado}
+                    onChange={(e) => setPagamento(idx, "cpf_cnpj_creditado", e.target.value)}
                   />
                   {pagamentos.length > 1 && (
                     <div className="flex items-end">

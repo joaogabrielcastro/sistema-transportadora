@@ -367,6 +367,11 @@ contratosFrete.post(
   requirePermission(PERMISSIONS.CIOT_WRITE),
   contratoFreteController.encerrarCiot,
 );
+contratosFrete.post(
+  "/:id/ciot/retificar",
+  requirePermission(PERMISSIONS.CIOT_WRITE),
+  contratoFreteController.retificarCiot,
+);
 contratosFrete.get(
   "/:id/ciot/consultar",
   requirePermission(PERMISSIONS.CIOT_READ),
@@ -389,6 +394,11 @@ ciot.post(
   "/consultar-situacao-transportador",
   requirePermission(PERMISSIONS.CIOT_READ),
   ciotController.consultarSituacaoTransportador,
+);
+ciot.post(
+  "/consultar-frota-transportador",
+  requirePermission(PERMISSIONS.CIOT_READ),
+  ciotController.consultarFrotaTransportador,
 );
 ciot.get(
   "/:id",

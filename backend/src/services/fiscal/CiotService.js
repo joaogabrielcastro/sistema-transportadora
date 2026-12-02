@@ -2,10 +2,27 @@ import prisma from "../../lib/prisma.js";
 import { logger } from "../../utils/logger.js";
 import { config } from "../../config/index.js";
 import {
+  consultarFrotaTransportadorSchema,
   consultarSituacaoTransportadorSchema,
   contratoFreteSchema,
+  encerrarCiotSchema,
+  retificarCiotSchema,
 } from "../../schemas/fiscalSchema.js";
-import { somenteDigitos, gerarIdOperacaoUnico } from "../../utils/fiscalDocs.js";
+import { somenteDigitos } from "../../utils/fiscalDocs.js";
+import { GeradorIdOperacaoAntt } from "./antt/GeradorIdOperacaoAntt.js";
+import {
+  CODIGO_CONSULTA_OK,
+  mensagensRetorno,
+  montarCancelamentoAntt,
+  montarConsultaCiotAntt,
+  montarConsultaFrotaAntt,
+  montarConsultaTransportadorAntt,
+  montarEncerramentoAntt,
+  montarRetificacaoAntt,
+  pendenciasDeclaracaoAntt,
+  respostaSucesso,
+  codigosRetorno,
+} from "./antt/ciotContrato.js";
 import { CiotProviderClient } from "./CiotProviderClient.js";
 import {
   findOwnedOr404,
@@ -19,7 +36,6 @@ import {
 } from "./ContratoFreteService.js";
 import {
   calcularRetencoes,
-  CODIGO_SUCESSO_OPERACAO,
   janelaCancelamentoHoras,
   montarPayloadDeclaracao,
   resolverCategoriaOperacao,
@@ -48,6 +64,32 @@ function badRequest(message, extra) {
   err.statusCode = 400;
   if (extra) err.details = extra;
   return err;
+}
+
+/** Rejeição da ANTT com código e mensagem legíveis. */
+function rejeicaoAntt(acao, resposta) {
+  const codigos = codigosRetorno(resposta);
+  const mensagens = mensagensRetorno(resposta);
+  return badRequest(
+    `A ANTT recusou ${acao}${mensagens.length ? `: ${mensagens.join(" ")}` : ""}`,
+    { codigo: codigos.join(", ") || null, mensagem: mensagens.join(" ") || null },
+  );
+}
+
+/** Integração direta com a ANTT (ETC emitindo o próprio CIOT). */
+function provedorEhAntt() {
+  return nomeProvedorCiot() === "antt";
+}
+
+function exigirSemPendenciasAntt(dto, cnpjCertificado) {
+  if (!provedorEhAntt()) return;
+  const pendencias = pendenciasDeclaracaoAntt(dto, { cnpjCertificado });
+  if (pendencias.length) {
+    throw badRequest(
+      `CIOT não pode ser declarado na ANTT: ${pendencias.join(" ")}`,
+      { pendencias },
+    );
+  }
 }
 
 function validarCnpjCertificado(cnpjEmpresa, contratado, contratante) {
@@ -173,6 +215,9 @@ export class CiotService {
         status: "simulacao",
         valor_frete: dto.valor_frete,
         categoria_operacao: resolverCategoriaOperacao(dto),
+        pendencias_antt: provedorEhAntt()
+          ? pendenciasDeclaracaoAntt(dto, { cnpjCertificado: empresa?.cnpj })
+          : [],
       },
       payload,
       empresa,
@@ -215,6 +260,15 @@ export class CiotService {
       dto.cpf_cnpj_contratado,
       dto.cpf_cnpj_contratante,
     );
+    exigirSemPendenciasAntt(dto, empresa.cnpj);
+
+    // O código da operação vem do gerador oficial da ANTT (regra B4). É
+    // pedido fora da transação (chamada de rede) e só quando o contrato
+    // ainda não tem um código reservado de uma tentativa anterior.
+    const ciotAnterior = await carregarCiotDoContrato(tenantId, contratoPre.id);
+    const idGerado = ciotAnterior?.id_operacao_transporte
+      ? null
+      : await GeradorIdOperacaoAntt.gerar(empresa.cnpj);
 
     const locked = await prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw`
@@ -249,15 +303,14 @@ export class CiotService {
       }
 
       const reusarId = ciotExistente?.id_operacao_transporte || null;
-      const idOperacaoTransporte =
-        reusarId ||
-        (await gerarIdOperacaoUnico(async (candidato) => {
-          const existente = await tx.fiscal_ciots.findUnique({
-            where: { id_operacao_transporte: candidato },
-            select: { id: true },
-          });
-          return Boolean(existente);
-        }));
+      const idOperacaoTransporte = reusarId || idGerado;
+      if (!idOperacaoTransporte) {
+        const err = new Error(
+          "Registro de CIOT em andamento para este contrato. Tente de novo.",
+        );
+        err.statusCode = 409;
+        throw err;
+      }
 
       const dataBase = {
         tenant_id: Number(tenantId),
@@ -322,35 +375,37 @@ export class CiotService {
       throw err;
     }
 
-    if (resposta?.Codigo !== CODIGO_SUCESSO_OPERACAO) {
+    if (!respostaSucesso(resposta)) {
       await prisma.fiscal_ciots.update({
         where: { id: ciot.id },
         data: {
           status: CIOT_STATUS.ERRO,
-          error_code:
-            resposta?.Codigo != null ? String(resposta.Codigo) : null,
-          error_message: resposta?.Mensagem ?? "Provedor rejeitou o registro",
+          error_code: codigosRetorno(resposta).join(", ").slice(0, 40) || null,
+          error_message:
+            mensagensRetorno(resposta).join(" ") || "Provedor rejeitou o registro",
           response_data: resposta ?? null,
         },
       });
-      throw badRequest(
-        "Provedor de CIOT rejeitou o registro da operação de transporte",
-        { codigo: resposta?.Codigo, mensagem: resposta?.Mensagem },
-      );
+      throw rejeicaoAntt("a declaração da operação de transporte", resposta);
     }
 
     const registered = await prisma.fiscal_ciots.update({
       where: { id: ciot.id },
       data: {
         status: CIOT_STATUS.REGISTRADO,
+        // O CIOT é o próprio código gerado; a resposta pode repeti-lo como
+        // CodigoIdentificacaoOperacao (tabela) ou IdOperacaoTransporte (exemplo).
         codigo_identificacao_operacao:
-          resposta.CodigoIdentificacaoOperacao ?? null,
+          resposta.CodigoIdentificacaoOperacao ??
+          resposta.IdOperacaoTransporte ??
+          locked.idOperacaoTransporte,
         codigo_verificador: resposta.CodigoVerificador ?? null,
         protocolo: resposta.Protocolo ?? null,
         external_id:
           resposta.CodigoIdentificacaoOperacao ??
+          resposta.IdOperacaoTransporte ??
           resposta.Protocolo ??
-          null,
+          locked.idOperacaoTransporte,
         registered_at: new Date(),
         response_data: resposta,
         error_code: null,
@@ -401,19 +456,12 @@ export class CiotService {
     }
 
     const resposta = await CiotProviderClient.cancelarOperacaoTransporte(
-      {
-        IdOperacaoTransporte: ciot.id_operacao_transporte,
-        CodigoIdentificacaoOperacao: ciot.codigo_identificacao_operacao,
-        Justificativa: justificativa,
-      },
+      montarCancelamentoAntt(ciot, justificativa),
       certificado,
     );
 
-    if (resposta?.Codigo !== CODIGO_SUCESSO_OPERACAO) {
-      throw badRequest(
-        "Provedor de CIOT rejeitou o cancelamento da operação de transporte",
-        { codigo: resposta?.Codigo, mensagem: resposta?.Mensagem },
-      );
+    if (!respostaSucesso(resposta)) {
+      throw rejeicaoAntt("o cancelamento do CIOT", resposta);
     }
 
     const updated = await prisma.fiscal_ciots.update({
@@ -428,7 +476,8 @@ export class CiotService {
     return serializeContrato(contrato, updated);
   }
 
-  static async encerrar(tenantId, id) {
+  static async encerrar(tenantId, id, body) {
+    const extras = encerrarCiotSchema.parse(body ?? undefined) ?? {};
     const { contrato, ciot } = await resolverContratoParaCiot(tenantId, id);
     if (!ciot || !ciot.codigo_identificacao_operacao) {
       throw badRequest(
@@ -440,19 +489,24 @@ export class CiotService {
       contrato.fiscal_empresa_id,
     );
 
+    const tipo = Number(contrato.tipo_operacao);
+    if (tipo === 3 && !(extras.viagens?.length > 0)) {
+      throw badRequest(
+        "Para encerrar um CIOT de TAC-Agregado, informe as viagens feitas (origem, destino, distância e quantidade).",
+      );
+    }
+    const encerramento = montarEncerramentoAntt(ciot, contrato, extras);
+    if (tipo === 1 && !(encerramento.PesoCarga > 0)) {
+      throw badRequest("Informe o peso da carga para encerrar o CIOT de carga lotação.");
+    }
+
     const resposta = await CiotProviderClient.encerrarOperacaoTransporte(
-      {
-        IdOperacaoTransporte: ciot.id_operacao_transporte,
-        CodigoIdentificacaoOperacao: ciot.codigo_identificacao_operacao,
-      },
+      encerramento,
       certificado,
     );
 
-    if (resposta?.Codigo !== CODIGO_SUCESSO_OPERACAO) {
-      throw badRequest(
-        "Provedor de CIOT rejeitou o encerramento da operação de transporte",
-        { codigo: resposta?.Codigo, mensagem: resposta?.Mensagem },
-      );
+    if (!respostaSucesso(resposta)) {
+      throw rejeicaoAntt("o encerramento do CIOT", resposta);
     }
 
     const updated = await prisma.fiscal_ciots.update({
@@ -472,14 +526,86 @@ export class CiotService {
 
   static async consultarSituacaoTransportador(tenantId, body) {
     const dto = consultarSituacaoTransportadorSchema.parse(body);
-    const { certificado } = await resolveEmpresaCertificado(
+    const { empresa, certificado } = await resolveEmpresaCertificado(
       tenantId,
       dto.fiscal_empresa_id,
     );
     return CiotProviderClient.consultarSituacaoTransportador(
-      { CpfCnpj: dto.cpf_cnpj, RNTRC: dto.rntrc },
+      montarConsultaTransportadorAntt({
+        cnpjInteressado: empresa.cnpj,
+        cpfCnpj: dto.cpf_cnpj,
+        rntrc: dto.rntrc,
+      }),
       certificado,
     );
+  }
+
+  /** Situação dos veículos na frota do transportador no RNTRC (serviço 02). */
+  static async consultarFrotaTransportador(tenantId, body) {
+    const dto = consultarFrotaTransportadorSchema.parse(body);
+    const { empresa, certificado } = await resolveEmpresaCertificado(
+      tenantId,
+      dto.fiscal_empresa_id,
+    );
+    return CiotProviderClient.consultarFrotaTransportador(
+      montarConsultaFrotaAntt({
+        cnpjInteressado: empresa.cnpj,
+        cpfCnpj: dto.cpf_cnpj,
+        rntrc: dto.rntrc,
+        placas: dto.placas,
+      }),
+      certificado,
+    );
+  }
+
+  /**
+   * Retificação (serviço 05): fracionada até o encerramento, TAC-Agregado
+   * até 30 dias após o fim da viagem. Lotação não pode ser retificada (B121).
+   */
+  static async retificar(tenantId, id, body) {
+    const dados = retificarCiotSchema.parse(body ?? {});
+    const { contrato, ciot } = await resolverContratoParaCiot(tenantId, id);
+    if (!ciot || !ciot.codigo_identificacao_operacao) {
+      throw badRequest("Este contrato ainda não possui CIOT registrado para retificar.");
+    }
+    if (ciot.status !== CIOT_STATUS.REGISTRADO) {
+      throw badRequest("Só é possível retificar um CIOT registrado (não cancelado nem encerrado).");
+    }
+    const tipo = Number(contrato.tipo_operacao);
+    if (tipo === 1) {
+      throw badRequest("A ANTT não permite retificar CIOT de carga lotação (regra B121).");
+    }
+    if (!Object.keys(dados).length) {
+      throw badRequest("Informe o que deve ser retificado.");
+    }
+    const { certificado } = await resolveEmpresaCertificado(
+      tenantId,
+      contrato.fiscal_empresa_id,
+    );
+    const resposta = await CiotProviderClient.retificarOperacaoTransporte(
+      montarRetificacaoAntt(ciot, contrato, dados),
+      certificado,
+    );
+    if (!respostaSucesso(resposta)) {
+      throw rejeicaoAntt("a retificação do CIOT", resposta);
+    }
+
+    const atualizarContrato = {};
+    if (dados.valor_frete != null) atualizarContrato.valor_frete = dados.valor_frete;
+    if (dados.data_fim_viagem) atualizarContrato.data_fim_viagem = new Date(dados.data_fim_viagem);
+    if (dados.origem_destino) atualizarContrato.origem_destino = dados.origem_destino;
+    if (dados.dados_carga) atualizarContrato.dados_carga = dados.dados_carga;
+    const contratoAtual = Object.keys(atualizarContrato).length
+      ? await prisma.fiscal_contratos_frete.update({
+          where: { id: contrato.id },
+          data: atualizarContrato,
+        })
+      : contrato;
+    const updated = await prisma.fiscal_ciots.update({
+      where: { id: ciot.id },
+      data: { response_data: { ...(ciot.response_data ?? {}), retificacao: resposta } },
+    });
+    return serializeContrato(contratoAtual, updated);
   }
 
   static async consultarCiotGerado(tenantId, id) {
@@ -493,9 +619,14 @@ export class CiotService {
       tenantId,
       contrato.fiscal_empresa_id,
     );
-    return CiotProviderClient.consultarCiotGerado(
-      { IdOperacaoTransporte: ciot.id_operacao_transporte },
+    if (!ciot.codigo_identificacao_operacao) {
+      throw badRequest("Este contrato ainda não tem número de CIOT para consultar.");
+    }
+    const ano = new Date(ciot.registered_at ?? ciot.criado_em ?? Date.now()).getFullYear();
+    const resposta = await CiotProviderClient.consultarCiotGerado(
+      montarConsultaCiotAntt(ciot, ano),
       certificado,
     );
+    return { ...resposta, sucesso: respostaSucesso(resposta, CODIGO_CONSULTA_OK) };
   }
 }

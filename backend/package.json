@@ -13,6 +13,7 @@
     "db:migrate": "node scripts/baseline-and-deploy.mjs",
     "tenant:create": "node scripts/create-tenant.mjs",
     "tenant:billing": "node scripts/set-tenant-billing.mjs",
+    "tenant:ajustar-trial": "node scripts/ajustar-trial.mjs",
     "worker:ordem-coleta": "node scripts/worker-ordem-coleta.mjs",
     "worker:averbacao": "node scripts/worker-averbacao.mjs",
     "worker": "node scripts/worker.mjs",

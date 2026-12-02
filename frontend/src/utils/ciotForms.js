@@ -6,11 +6,32 @@ export const TIPO_OPERACAO_CIOT = [
   { value: "3", label: "3 — TAC-Agregado" },
 ];
 
-export const TIPO_PAGAMENTO_CIOT = [
-  { value: "0", label: "0 — Pagamento antecipado" },
-  { value: "1", label: "1 — Pagamento à vista" },
-  { value: "2", label: "2 — Pagamento a prazo" },
+/**
+ * Meio de pagamento (TipoPagamento do manual da ANTT, DCS PEF v1.2). O 1
+ * (cartão pré-pago) só vale quando o CIOT sai por instituição de pagamento,
+ * por isso não aparece aqui (regra B118).
+ */
+export const MEIO_PAGAMENTO_CIOT = [
+  { value: "6", label: "PIX" },
+  { value: "2", label: "Conta corrente" },
+  { value: "3", label: "Conta poupança" },
+  { value: "4", label: "Conta de pagamento" },
+  { value: "5", label: "Outros" },
 ];
+
+export const IND_PAGAMENTO_CIOT = [
+  { value: "0", label: "À vista" },
+  { value: "1", label: "A prazo" },
+];
+
+/** Meios que pedem banco e conta (2, 3, 4) e o que pede chave PIX (6). */
+export function meioPedeConta(meio) {
+  return ["2", "3", "4"].includes(String(meio));
+}
+
+export function meioPedePix(meio) {
+  return String(meio) === "6";
+}
 
 export const CATEGORIA_CIOT = {
   1: "lotacao",
@@ -29,7 +50,7 @@ export function exigeDestinatarioCargaCiot(tipo) {
   return n === 1 || n === 2;
 }
 
-/** Lotação exige indicadores (rastreamento / seguro). */
+/** Lotação exige indicadores (alto desempenho, retorno vazio, composição). */
 export function exigeIndicadoresCiot(tipo) {
   return tipoOperacaoCiot(tipo) === 1;
 }
@@ -67,14 +88,27 @@ export function montarPayloadCiot({
     .filter((v) => v.placa && v.rntrc_veiculo && v.numero_eixos > 0);
 
   const pagamentosOk = pagamentos
-    .map((p) => ({
-      tipo_pagamento: num(p.tipo_pagamento),
-      valor: num(p.valor),
-    }))
-    .filter(
-      (p) =>
-        p.tipo_pagamento != null && p.valor != null && p.valor > 0,
-    );
+    .map((p) => {
+      const meio = num(p.meio_pagamento);
+      const item = {
+        meio_pagamento: meio,
+        ind_pagamento: num(p.ind_pagamento) === 1 ? 1 : 0,
+        valor: num(p.valor),
+      };
+      if (meioPedeConta(meio)) {
+        item.codigo_banco = somenteDigitos(p.codigo_banco).slice(0, 3);
+        item.numero_agencia = String(p.numero_agencia || "").trim();
+        item.numero_conta = String(p.numero_conta || "").trim();
+      }
+      if (meioPedePix(meio)) item.chave_pix = String(p.chave_pix || "").trim();
+      const creditado = somenteDigitos(p.cpf_cnpj_creditado).slice(0, 14);
+      if (creditado) item.cpf_cnpj_creditado = creditado;
+      if (item.ind_pagamento === 1) {
+        item.data_vencimento = isoOuNulo(p.data_vencimento);
+      }
+      return item;
+    })
+    .filter((p) => p.meio_pagamento != null && p.valor != null && p.valor > 0);
 
   const payload = {
     fiscal_empresa_id: num(form.fiscal_empresa_id),
@@ -113,7 +147,14 @@ export function montarPayloadCiot({
       codigo_municipio_destino: somenteDigitos(
         form.codigo_municipio_destino,
       ).slice(0, 7),
+      distancia_percorrida: num(form.distancia_percorrida),
     };
+    const cepOrigem = somenteDigitos(form.cep_origem).slice(0, 8);
+    const cepDestino = somenteDigitos(form.cep_destino).slice(0, 8);
+    if (cepOrigem && cepDestino) {
+      payload.origem_destino.cep_origem = cepOrigem;
+      payload.origem_destino.cep_destino = cepDestino;
+    }
     payload.dados_carga = {
       codigo_natureza_carga: String(form.codigo_natureza_carga || "").trim(),
       peso_carga: num(form.peso_carga),
@@ -125,8 +166,9 @@ export function montarPayloadCiot({
 
   if (exigeIndicadoresCiot(tipo)) {
     payload.inf_indicadores_operacionais = {
-      possui_rastreamento: Boolean(form.possui_rastreamento),
-      possui_seguro_carga: Boolean(form.possui_seguro_carga),
+      ind_alto_desempenho: Boolean(form.ind_alto_desempenho),
+      ind_retorno_vazio: Boolean(form.ind_retorno_vazio),
+      composicao_veicular: veiculosOk.length > 1,
     };
   }
 
@@ -171,13 +213,26 @@ export function errosDeclaracaoCiot(payload) {
   }
   if (!payload?.data_inicio_viagem) erros.push("Informe o início da viagem.");
   if (!payload?.data_fim_viagem) erros.push("Informe o fim da viagem.");
-  if (!Array.isArray(payload?.veiculos) || payload.veiculos.length < 2) {
-    erros.push("Informe ao menos 2 veículos (máximo 5).");
+  if (!Array.isArray(payload?.veiculos) || payload.veiculos.length < 1) {
+    erros.push("Informe ao menos 1 veículo (máximo 5).");
   } else if (payload.veiculos.length > 5) {
     erros.push("No máximo 5 veículos na declaração.");
   }
   if (!Array.isArray(payload?.inf_pagamento) || payload.inf_pagamento.length < 1) {
     erros.push("Informe ao menos uma forma de pagamento.");
+  } else {
+    payload.inf_pagamento.forEach((p, i) => {
+      const n = payload.inf_pagamento.length > 1 ? ` ${i + 1}` : "";
+      if (meioPedeConta(p.meio_pagamento) && (!p.codigo_banco || !p.numero_agencia || !p.numero_conta)) {
+        erros.push(`Pagamento${n}: informe banco, agência e conta.`);
+      }
+      if (meioPedePix(p.meio_pagamento) && !p.chave_pix) {
+        erros.push(`Pagamento${n}: informe a chave PIX.`);
+      }
+      if (p.ind_pagamento === 1 && !p.data_vencimento) {
+        erros.push(`Pagamento${n}: informe o vencimento da parcela a prazo.`);
+      }
+    });
   }
   if (exigeDestinatarioCargaCiot(payload?.tipo_operacao)) {
     if (!payload.cpf_cnpj_destinatario) {
@@ -188,6 +243,15 @@ export function errosDeclaracaoCiot(payload) {
       !payload.origem_destino?.codigo_municipio_destino
     ) {
       erros.push("Informe os códigos IBGE de origem e destino.");
+    } else if (
+      payload.origem_destino.codigo_municipio_origem ===
+        payload.origem_destino.codigo_municipio_destino &&
+      !payload.origem_destino.cep_origem
+    ) {
+      erros.push("Origem e destino no mesmo município: informe os CEPs de origem e destino.");
+    }
+    if (!(payload.origem_destino?.distancia_percorrida > 0)) {
+      erros.push("Informe a distância da viagem em km.");
     }
     if (
       !payload.dados_carga?.codigo_natureza_carga ||
@@ -201,7 +265,7 @@ export function errosDeclaracaoCiot(payload) {
     exigeIndicadoresCiot(payload?.tipo_operacao) &&
     !payload.inf_indicadores_operacionais
   ) {
-    erros.push("Informe os indicadores operacionais (rastreamento / seguro).");
+    erros.push("Informe os indicadores operacionais da lotação.");
   }
   return erros;
 }

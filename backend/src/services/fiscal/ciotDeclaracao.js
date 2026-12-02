@@ -1,8 +1,9 @@
 import { config } from "../../config/index.js";
+import { montarDeclaracaoAntt } from "./antt/ciotContrato.js";
 
-// Código de sucesso documentado pela ANTT para a declaração. Os demais
-// endpoints não têm código de sucesso confirmado — assume-se o mesmo 110 até
-// validar em teste real (mesma ressalva do jwsoft).
+// Código de sucesso do DCS PEF v1.2: 110 "Dados inseridos com sucesso!"
+// (declaração, cancelamento, retificação, encerramento) e 111 "Consulta
+// realizada com sucesso!". A ANTT devolve como texto; ver respostaSucesso().
 export const CODIGO_SUCESSO_OPERACAO = 110;
 // Regra B34: cancelamento só até 24h após o início da viagem declarada.
 export const JANELA_CANCELAMENTO_HORAS = 24;
@@ -149,54 +150,14 @@ export function montarRetencoesPayload(retencoes) {
   };
 }
 
-export function montarPayloadDeclaracao(dto, idOperacaoTransporte, retencoes) {
-  return {
-    IdOperacaoTransporte: idOperacaoTransporte,
-    TipoOperacao: dto.tipo_operacao,
-    CpfCnpjContratado: dto.cpf_cnpj_contratado,
-    RNTRCContratado: dto.rntrc_contratado,
-    CpfCnpjContratante: dto.cpf_cnpj_contratante,
-    RNTRCContratante: dto.rntrc_contratante ?? undefined,
-    CpfCnpjDestinatario: dto.cpf_cnpj_destinatario ?? undefined,
-    ValorFrete: dto.valor_frete,
-    ValorPisoMinimoFrete: dto.valor_piso_minimo_frete,
-    ValorValePedagio: dto.valor_vale_pedagio,
-    DataDeclaracao: dto.data_declaracao,
-    DataInicioViagem: dto.data_inicio_viagem,
-    DataFimViagem: dto.data_fim_viagem,
-    Veiculos: dto.veiculos.map((v) => ({
-      Placa: v.placa,
-      RNTRCVeiculo: v.rntrc_veiculo,
-      NumeroEixos: v.numero_eixos,
-    })),
-    OrigemDestino: dto.origem_destino
-      ? {
-          CodigoMunicipioOrigem: dto.origem_destino.codigo_municipio_origem,
-          CodigoMunicipioDestino: dto.origem_destino.codigo_municipio_destino,
-        }
-      : undefined,
-    DadosCarga: dto.dados_carga
-      ? {
-          CodigoNaturezaCarga: dto.dados_carga.codigo_natureza_carga,
-          PesoCarga: dto.dados_carga.peso_carga,
-          CodigoTipoCarga: dto.dados_carga.codigo_tipo_carga,
-          NCM: dto.dados_carga.ncm ?? undefined,
-        }
-      : undefined,
-    InfPagamento: dto.inf_pagamento.map((p) => ({
-      TipoPagamento: p.tipo_pagamento,
-      Valor: p.valor,
-    })),
-    InfIndicadoresOperacionais: dto.inf_indicadores_operacionais
-      ? {
-          PossuiRastreamento:
-            dto.inf_indicadores_operacionais.possui_rastreamento,
-          PossuiSeguroCarga:
-            dto.inf_indicadores_operacionais.possui_seguro_carga,
-        }
-      : undefined,
-    Retencoes: retencoes ? montarRetencoesPayload(retencoes) : undefined,
-  };
+/**
+ * Corpo do serviço DeclaracaoOperacaoTransporte no leiaute do DCS PEF v1.2
+ * (ver ./antt/ciotContrato.js). Piso mínimo, vale-pedágio, NCM e retenções
+ * continuam gravados no contrato de frete, mas não existem no leiaute da
+ * ANTT e por isso não vão na declaração.
+ */
+export function montarPayloadDeclaracao(dto, idOperacaoTransporte) {
+  return montarDeclaracaoAntt(dto, idOperacaoTransporte);
 }
 
 export function retencoesDoContrato(contrato) {

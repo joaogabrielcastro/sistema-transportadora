@@ -542,8 +542,16 @@ export const contratoFreteController = {
     const tenantId = requireTenantId(req);
     res.json({
       success: true,
-      data: await CiotService.encerrar(tenantId, req.params.id),
+      data: await CiotService.encerrar(tenantId, req.params.id, req.body),
       message: "Encerramento de CIOT processado",
+    });
+  }),
+  retificarCiot: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    res.json({
+      success: true,
+      data: await CiotService.retificar(tenantId, req.params.id, req.body),
+      message: "Retificação de CIOT processada",
     });
   }),
   consultarCiot: catchAsync(async (req, res) => {
@@ -603,8 +611,15 @@ export const ciotController = {
     const tenantId = requireTenantId(req);
     res.json({
       success: true,
-      data: await CiotService.encerrar(tenantId, req.params.id),
+      data: await CiotService.encerrar(tenantId, req.params.id, req.body),
       message: "Encerramento de CIOT processado",
+    });
+  }),
+  consultarFrotaTransportador: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    res.json({
+      success: true,
+      data: await CiotService.consultarFrotaTransportador(tenantId, req.body),
     });
   }),
   consultarSituacaoTransportador: catchAsync(async (req, res) => {

@@ -7,6 +7,7 @@ import request from "supertest";
 import app from "../../src/app.js";
 import prisma from "../../src/lib/prisma.js";
 import { CiotProviderClient } from "../../src/services/fiscal/CiotProviderClient.js";
+import { GeradorIdOperacaoAntt } from "../../src/services/fiscal/antt/GeradorIdOperacaoAntt.js";
 import {
   createSecondaryTenantAdmin,
   loginWithCredentials,
@@ -707,6 +708,9 @@ test(
   async () => {
     const ctx = await setupTenant();
     const originalDeclarar = CiotProviderClient.declararOperacaoTransporte;
+    const originalGerar = GeradorIdOperacaoAntt.gerar;
+    let gerados = 0;
+    GeradorIdOperacaoAntt.gerar = async () => `TESTE${String(++gerados).padStart(7, "0")}`;
     const prevUrl = process.env.FISCAL_CIOT_URL;
     process.env.FISCAL_CIOT_URL = "https://ciot.test.local";
     let declararCalls = 0;
@@ -721,20 +725,29 @@ test(
         .set(ctx.authHeader)
         .send({
           fiscal_empresa_id: ctx.empresaId,
-          tipo_operacao: 3,
+          // Lotação própria: a ETC do certificado é a contratada (API ANTT).
+          tipo_operacao: 1,
           cpf_cnpj_contratado: "12345678000195",
           rntrc_contratado: "123456789",
           cpf_cnpj_contratante: "98765432000198",
+          cpf_cnpj_destinatario: "11222333000181",
           valor_frete: 2500,
           valor_piso_minimo_frete: 2100,
           valor_vale_pedagio: 0,
           data_inicio_viagem: "2026-09-10",
           data_fim_viagem: "2026-09-12",
           veiculos: [
-            { placa: "ABC1D23", rntrc_veiculo: "123456789", numero_eixos: 5 },
+            { placa: "ABC1D23", rntrc_veiculo: "123456789", numero_eixos: 3 },
             { placa: "ABC1D24", rntrc_veiculo: "123456789", numero_eixos: 3 },
           ],
-          inf_pagamento: [{ tipo_pagamento: 1, valor: 2500 }],
+          origem_destino: {
+            codigo_municipio_origem: "4106902",
+            codigo_municipio_destino: "4118204",
+            distancia_percorrida: 92,
+          },
+          dados_carga: { codigo_natureza_carga: "1", peso_carga: 20000, codigo_tipo_carga: 5 },
+          inf_indicadores_operacionais: { ind_alto_desempenho: false, ind_retorno_vazio: false },
+          inf_pagamento: [{ meio_pagamento: 6, ind_pagamento: 0, chave_pix: "pix@empresa.com", valor: 2500 }],
         });
       assert.equal(created.status, 201, created.body?.error);
       const contratoId = created.body.data.id;
@@ -743,10 +756,9 @@ test(
         declararCalls += 1;
         await sleep(250);
         return {
-          Codigo: 110,
-          Mensagem: "OK",
-          CodigoIdentificacaoOperacao: "123456789012",
-          CodigoVerificador: "ABC",
+          Codigo: "110",
+          Mensagem: "Dados inseridos com sucesso!",
+          CodigoVerificador: "1234",
           Protocolo: "P-1",
         };
       };
@@ -769,6 +781,7 @@ test(
       );
     } finally {
       CiotProviderClient.declararOperacaoTransporte = originalDeclarar;
+      GeradorIdOperacaoAntt.gerar = originalGerar;
       if (prevUrl != null) process.env.FISCAL_CIOT_URL = prevUrl;
       else delete process.env.FISCAL_CIOT_URL;
       await cleanupFiscal(ctx.tenantId);

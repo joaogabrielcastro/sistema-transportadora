@@ -4,7 +4,6 @@ import { Button } from "../components/ui";
 import PlanComparison from "../components/PlanComparison.jsx";
 import SiteLayout from "../components/site/SiteLayout.jsx";
 import SalesContactButton from "../components/site/SalesContactButton.jsx";
-import ProductPreview from "../components/site/ProductPreview.jsx";
 import PlanCardGrid from "../components/site/PlanCardGrid.jsx";
 import TelemetryAddonBlock from "../components/site/TelemetryAddonBlock.jsx";
 import Seo from "../components/Seo.jsx";
@@ -20,93 +19,141 @@ import { usePublicPlansQuery } from "../hooks/queries/usePublicPlansQuery.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
 const HERO_IMG = "/images/landing-hero-truck.jpg";
-const PATIO_IMG = "/images/landing-frota-patio.jpg";
-const PNEUS_IMG = "/images/landing-pneus.jpg";
 const ESTRADA_IMG = "/images/landing-estrada.jpg";
-const DASHBOARD_IMG = "/images/landing-dashboard.jpg";
-const OFICINA_IMG = "/images/landing-oficina.jpg";
-const RELATORIOS_IMG = "/images/landing-relatorios.jpg";
+const SHOT = (nome) => `/images/sistema/${nome}.jpg`;
 
 const HERO_HIGHLIGHTS = [
-  ["01", "Tudo em um só lugar", "Frota, gastos, manutenção e documentos sem planilha solta."],
-  ["02", "Visão por veículo", "Custo e rotina de cada placa, não só o consolidado."],
+  ["01", "Tudo em um só lugar", "Frota, viagens, gastos, manutenção, pneus e documentos sem planilha solta."],
+  ["02", "Custo de verdade", "Custo por km da frota, de cada placa e de cada viagem."],
   ["03", "Teste sem cartão", `${BILLING_TRIAL_DAYS} dias no Starter para validar na sua operação.`],
 ];
 
-const BENEFITS = [
+/** Telas reais do sistema (empresa de demonstração). */
+const SCREENS = [
   {
-    eyebrow: "01",
-    title: "Frota e documentos",
-    text: "Caminhões, cavalos, carretas, motoristas e vencimentos no mesmo cadastro.",
+    id: "painel",
+    title: "Painel",
+    text: "Custo do mês, custo por km, frota agora e as pendências que precisam de atenção hoje.",
+    image: SHOT("painel"),
   },
   {
-    eyebrow: "02",
-    title: "Gastos e manutenção",
-    text: "Abastecimento, checklist e histórico por veículo — sem planilha paralela.",
+    id: "viagens",
+    title: "Viagens",
+    text: "Saída, chegada, km rodado, despesas na estrada e custo por km de cada viagem.",
+    image: SHOT("viagens"),
   },
   {
-    eyebrow: "03",
+    id: "viagem",
+    title: "Detalhe da viagem",
+    text: "Despesas por categoria, histórico e encerramento com km final em uma tela.",
+    image: SHOT("viagem-detalhe"),
+  },
+  {
+    id: "veiculo",
+    title: "Ficha do veículo",
+    text: "Gastos, manutenções, pneus, consumo médio e composição cavalo + carreta por placa.",
+    image: SHOT("veiculo"),
+  },
+  {
+    id: "gastos",
+    title: "Manutenção e gastos",
+    text: "Combustível, pedágio, oficina, multas e demais despesas lançadas por veículo e motorista.",
+    image: SHOT("gastos"),
+  },
+  {
+    id: "pneus",
     title: "Pneus",
-    text: "Posição, estoque e vida útil ligados à manutenção da frota.",
+    text: "Posição no eixo, km rodado e vida útil restante de cada pneu, com estoque.",
+    image: SHOT("pneus"),
   },
   {
-    eyebrow: "04",
-    title: "Indicadores",
-    text: "Dashboard, custo por km e relatórios com dados da própria operação.",
+    id: "motoristas",
+    title: "Motoristas",
+    text: "CNH vencida ou vencendo, contato e veículo vinculado de cada motorista.",
+    image: SHOT("motoristas"),
   },
   {
-    eyebrow: "05",
-    title: "Fiscal",
-    text: "NF-e, estoque de peças, CT-e, MDF-e e contrato de frete a partir do plano Fiscal.",
+    id: "conducao",
+    title: "Condução",
+    text: "Frenagens, acelerações, curvas bruscas e excessos de velocidade por veículo e motorista.",
+    image: SHOT("conducao"),
+    addon: true,
   },
   {
-    eyebrow: "06",
-    title: "Telemetria",
-    text: "Rastreamento em tempo real — add-on a partir de R$ 39/veículo ou pacotes Basic R$ 149 / Advanced R$ 449.",
+    id: "historico",
+    title: "Consumo e trajetos",
+    text: "Km rodado, litros, km/l e custo por km por veículo, com alerta de consumo fora do esperado.",
+    image: SHOT("historico"),
+    addon: true,
   },
   {
-    eyebrow: "07",
-    title: "Equipe e limites",
-    text: "Perfis admin, operador e leitura, com teto claro de veículos e usuários por plano.",
+    id: "relatorios",
+    title: "Relatórios",
+    text: "Custo total, km e custo médio por km no período, com exportação em PDF e Excel.",
+    image: SHOT("relatorios"),
   },
 ];
 
-const PRODUCT_SHOTS = [
-  {
-    title: "Dashboard",
-    text: "Indicadores e gráficos de custo da frota.",
-    image: DASHBOARD_IMG,
-    alt: "Painel de controle da operação",
-  },
+const MODULE_GROUPS = [
   {
     title: "Frota",
-    text: "Caminhões, cavalos e carretas no mesmo cadastro.",
-    image: PATIO_IMG,
-    alt: "Frota estacionada no pátio",
+    plan: "Todos os planos",
+    items: [
+      "Cavalos, trucks e carretas com composição e quilometragem",
+      "Motoristas com alerta de CNH vencida ou vencendo",
+      "Documentos (CRLV, ANTT, seguro) com aviso de vencimento",
+      "Pneus: posição no eixo, estoque e vida útil",
+    ],
   },
   {
-    title: "Gastos",
-    text: "Abastecimento e custos lançados por veículo.",
-    image: ESTRADA_IMG,
-    alt: "Caminhão em operação na estrada",
+    title: "Operação",
+    plan: "Todos os planos",
+    items: [
+      "Viagens com km, despesas na estrada e custo por km",
+      "Manutenção, checklist e gastos por veículo",
+      "Pendências do dia no painel (CNH, documentos, manutenção)",
+      "Relatórios de custo com exportação em PDF e Excel",
+    ],
   },
   {
-    title: "Manutenção",
-    text: "Checklist e histórico de serviços.",
-    image: OFICINA_IMG,
-    alt: "Oficina e manutenção da frota",
+    title: "Fiscal",
+    plan: "Planos Fiscal e Completo",
+    items: [
+      "CT-e emitido a partir do XML da NF-e",
+      "MDF-e preenchido com os dados dos CT-e, com encerramento",
+      "Contrato de frete e registro do CIOT na ANTT",
+      "Averbação do seguro da carga e entrada de NF-e com estoque de peças",
+    ],
   },
   {
-    title: "Pneus",
-    text: "Posição, estoque e vida útil no veículo.",
-    image: PNEUS_IMG,
-    alt: "Controle de pneus",
+    title: "Telemetria",
+    plan: "Módulo adicional",
+    items: [
+      "Mapa em tempo real, trajetos, paradas e geocercas",
+      "Condução: frenagens, acelerações, curvas e excessos",
+      "Consumo real, km/l e alerta de queda de combustível",
+      "Bloqueio remoto, identificação do motorista e dados do caminhão (FMS)",
+    ],
   },
   {
-    title: "Relatórios",
-    text: "Custo por km e exportação quando precisar.",
-    image: RELATORIOS_IMG,
-    alt: "Relatórios e indicadores da frota",
+    title: "Equipe e segurança",
+    plan: "Todos os planos",
+    items: [
+      "Perfis de administrador, operador e leitura",
+      "Permissões por usuário (ex.: quem abre e encerra viagens)",
+      "Auditoria de quem alterou o quê",
+      "Dados de cada empresa isolados na própria conta",
+    ],
+  },
+  {
+    title: "No celular",
+    plan: "Todos os planos",
+    items: [
+      "Funciona no navegador do celular, sem instalar nada",
+      "Abrir viagem e lançar despesa direto da estrada",
+      "Busca rápida por placa, motorista ou módulo",
+      "Pode ser adicionado à tela inicial como aplicativo",
+    ],
   },
 ];
 
@@ -114,7 +161,7 @@ function faqs(trialDays) {
   return [
     {
       q: `O que é o ${PRODUCT_NAME}?`,
-      a: `${PRODUCT_NAME} é um sistema de ${PRODUCT_TAGLINE.toLowerCase()} para transportadoras: frota, gastos, manutenção, documentos, pneus e relatórios no mesmo lugar.`,
+      a: `${PRODUCT_NAME} é um sistema de ${PRODUCT_TAGLINE.toLowerCase()} para transportadoras: frota, viagens, gastos, manutenção, documentos, pneus e relatórios no mesmo lugar, com fiscal (CT-e, MDF-e, contrato de frete) e telemetria quando a operação precisar.`,
     },
     {
       q: `Para quem é o ${PRODUCT_NAME}?`,
@@ -130,7 +177,7 @@ function faqs(trialDays) {
     },
     {
       q: "Quais recursos estão em cada plano?",
-      a: "Starter: até 8 veículos e 2 usuários, com dashboard, frota, pneus, gastos, manutenção, documentos e relatórios. Fiscal (até 40 veículos / 8 usuários) e Completo (até 100 / 20) abrem NF-e, estoque, CT-e, MDF-e e contrato de frete. Telemetria e rastreamento são módulo adicional, fora desses planos. CIOT depende de provedor homologado. Ordem de coleta não entra nos planos públicos.",
+      a: "Starter: até 8 veículos e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios. Fiscal (até 40 veículos / 8 usuários) e Completo (até 100 / 20) abrem NF-e, estoque, CT-e, MDF-e, contrato de frete e averbação de seguro. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
     },
     {
       q: "A telemetria está inclusa no plano?",
@@ -190,6 +237,8 @@ export default function Landing() {
   const { isAuthenticated } = useAuth();
   const { data, isError } = usePublicPlansQuery();
   const [openFaq, setOpenFaq] = useState(0);
+  const [screenId, setScreenId] = useState(SCREENS[0].id);
+  const screen = SCREENS.find((item) => item.id === screenId) || SCREENS[0];
   // Copy comercial usa a constante do produto — não depende de BILLING_TRIAL_DAYS
   // antigo no .env de produção (que ainda pode devolver 15 pela API).
   const trialDays = BILLING_TRIAL_DAYS;
@@ -218,7 +267,7 @@ export default function Landing() {
     <SiteLayout signupHref={signupHref}>
       <Seo
         title={`${PRODUCT_NAME} — Controle sua transportadora em um só lugar`}
-        description={`${PRODUCT_NAME} concentra frota, gastos, manutenção, pneus, documentos e indicadores. ${trialDays} dias para testar o Starter.`}
+        description={`${PRODUCT_NAME} concentra frota, viagens, gastos, manutenção, pneus, documentos, fiscal e telemetria. ${trialDays} dias para testar o Starter.`}
         path="/"
       />
 
@@ -251,9 +300,9 @@ export default function Landing() {
               <span className="text-secondary-light">Menos improviso.</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-200 sm:text-lg">
-              O {PRODUCT_NAME} conecta frota, gastos, manutenção, documentos e
-              indicadores para sua transportadora operar com clareza todos os
-              dias.
+              O {PRODUCT_NAME} conecta frota, viagens, gastos, manutenção,
+              pneus, documentos, fiscal e telemetria para sua transportadora
+              saber quanto custa cada quilômetro, todos os dias.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
@@ -299,10 +348,10 @@ export default function Landing() {
         </div>
         <div className="absolute bottom-7 right-6 hidden rounded-2xl border border-white/15 bg-white/10 p-4 text-white backdrop-blur-md lg:block">
           <p className="text-xs uppercase tracking-[0.16em] text-slate-300">
-            Uma visão da operação
+            Custo por km
           </p>
           <p className="mt-1 text-sm font-semibold">
-            Decisões melhores começam com dados.
+            Da frota, de cada placa e de cada viagem.
           </p>
         </div>
       </section>
@@ -351,39 +400,71 @@ export default function Landing() {
               Explorar recursos <ArrowIcon />
             </a>
           </div>
-          <div className="mt-10 rounded-3xl bg-slate-50 p-2 ring-1 ring-border sm:p-3">
-            <ProductPreview />
-          </div>
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {PRODUCT_SHOTS.map((item, index) => (
-              <li
-                key={item.title}
-                className="group overflow-hidden rounded-2xl border border-border bg-white shadow-card transition duration-200 hover:-translate-y-1 hover:shadow-lg"
-              >
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-200">
-                  <img
-                    src={item.image}
-                    alt={item.alt}
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    loading="lazy"
-                    width={800}
-                    height={500}
-                  />
-                  <span className="absolute left-3 top-3 rounded-full bg-primary-dark/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.15em] text-white backdrop-blur">
-                    0{index + 1}
+          <div className="mt-10 grid gap-6 lg:grid-cols-[17rem_1fr]">
+            <div
+              role="tablist"
+              aria-label="Telas do sistema"
+              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0"
+            >
+              {SCREENS.map((item) => {
+                const ativo = item.id === screen.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={ativo}
+                    onClick={() => setScreenId(item.id)}
+                    className={`shrink-0 rounded-xl border px-4 py-3 text-left transition lg:w-full ${
+                      ativo
+                        ? "border-secondary bg-secondary/10 shadow-sm"
+                        : "border-border bg-white hover:border-secondary/40"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-primary-dark">
+                      {item.title}
+                      {item.addon ? (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
+                          Telemetria
+                        </span>
+                      ) : null}
+                    </span>
+                    {ativo ? (
+                      <span className="mt-1 hidden text-xs leading-5 text-text-secondary lg:block">
+                        {item.text}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+            <figure className="min-w-0">
+              <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_24px_70px_rgba(8,26,44,.16)]">
+                <div className="flex items-center gap-2 border-b border-border bg-slate-50 px-4 py-2.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                  <span className="ml-2 truncate text-xs font-medium text-text-secondary">
+                    {PRODUCT_NAME} · {screen.title}
                   </span>
                 </div>
-                <div className="p-5">
-                  <h3 className="font-semibold text-primary-dark">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
-                    {item.text}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
+                <img
+                  key={screen.id}
+                  src={screen.image}
+                  alt={`Tela ${screen.title} do ${PRODUCT_NAME}`}
+                  className="block w-full"
+                  width={1360}
+                  height={screen.id === "painel" ? 850 : 760}
+                />
+              </div>
+              <figcaption className="mt-3 text-sm leading-6 text-text-secondary lg:hidden">
+                {screen.text}
+              </figcaption>
+              <p className="mt-2 text-xs text-text-light">
+                Telas reais do sistema com dados de uma empresa de demonstração.
+              </p>
+            </figure>
+          </div>
         </div>
       </section>
 
@@ -391,33 +472,68 @@ export default function Landing() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary">
-              Visão 360º
+              Funcionalidades
             </p>
             <h2 className="mt-3 text-3xl font-bold tracking-[-0.025em] text-primary-dark sm:text-4xl">
-              O que você controla
+              Tudo o que o {PRODUCT_NAME} faz
             </h2>
             <p className="mt-4 text-base leading-7 text-text-secondary">
-              Menos tempo procurando informação. Mais tempo cuidando da
-              operação.
+              Do cadastro do caminhão ao manifesto fiscal. Comece pelo
+              essencial e ative o resto quando a operação pedir.
             </p>
           </div>
-          <ul className="mt-10 grid gap-px overflow-hidden rounded-3xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
-            {BENEFITS.map((item) => (
+          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {MODULE_GROUPS.map((group) => (
               <li
-                key={item.title}
-                className="group bg-white p-6 transition hover:bg-secondary/5 sm:p-7"
+                key={group.title}
+                className="flex flex-col rounded-2xl border border-border bg-white p-6"
               >
-                <p className="text-xs font-bold tracking-[0.18em] text-secondary">
-                  {item.eyebrow}
-                </p>
-                <h3 className="mt-8 font-semibold">{item.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-text-secondary">
-                  {item.text}
-                </p>
-                <div className="mt-6 h-px w-8 bg-secondary transition-all group-hover:w-14" />
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-lg font-semibold text-primary-dark">
+                    {group.title}
+                  </h3>
+                  <span className="shrink-0 rounded-full bg-secondary/10 px-2.5 py-1 text-[11px] font-semibold text-secondary">
+                    {group.plan}
+                  </span>
+                </div>
+                <ul className="mt-4 space-y-2.5">
+                  {group.items.map((item) => (
+                    <li
+                      key={item}
+                      className="flex gap-2 text-sm leading-6 text-text-secondary"
+                    >
+                      <CheckIcon />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>
+
+          <div className="mt-12 grid items-center gap-10 overflow-hidden rounded-3xl bg-primary-dark px-6 pt-10 text-white sm:px-10 lg:grid-cols-[1fr_auto] lg:pt-0">
+            <div className="lg:py-12">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary-light">
+                Do escritório à estrada
+              </p>
+              <h3 className="mt-3 text-2xl font-bold tracking-[-0.02em] text-white sm:text-3xl">
+                A viagem acontece no celular. O custo aparece no escritório.
+              </h3>
+              <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">
+                Abra a viagem, lance pedágio e combustível na hora e encerre
+                com o km final. O painel do gestor já mostra o custo por km da
+                viagem, sem planilha no fim do mês.
+              </p>
+            </div>
+            <img
+              src={SHOT("celular")}
+              alt={`Tela de viagens do ${PRODUCT_NAME} no celular`}
+              className="mx-auto h-[380px] w-56 rounded-t-[2rem] border-[6px] border-b-0 border-slate-700 object-cover object-top shadow-2xl sm:h-[420px] sm:w-64 lg:mt-10"
+              loading="lazy"
+              width={390}
+              height={844}
+            />
+          </div>
         </div>
       </section>
 

@@ -55,7 +55,11 @@ export default function FiscalMdfe() {
   });
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftId, setDraftId] = useState(null);
-  const [draftPayload, setDraftPayload] = useState(null);
+  // Atalho "Gerar MDF-e" da lista de CT-e: /fiscal/mdfe?cte=ID já abre com o CT-e marcado.
+  const [draftPayload, setDraftPayload] = useState(() => {
+    const cte = Number(searchParams.get("cte"));
+    return Number.isInteger(cte) && cte > 0 ? { cte_ids: [cte] } : null;
+  });
   const [filtroStatus, setFiltroStatus] = useState(searchParams.get("status") || "");
 
   useEffect(() => {
@@ -64,6 +68,7 @@ export default function FiscalMdfe() {
     else next.delete("aba");
     if (filtroStatus) next.set("status", filtroStatus);
     else next.delete("status");
+    next.delete("cte"); // já aplicado ao rascunho inicial
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true });
     }
@@ -436,7 +441,7 @@ export default function FiscalMdfe() {
 
       {tab === "emitir" && (
         <MdfeForm
-          key={draftId || "novo"}
+          key={draftId || `novo-${draftPayload?.cte_ids?.join(",") || ""}`}
           caminhoes={caminhoes}
           motoristas={motoristas}
           ctesVinculaveis={ctesVinculaveis}

@@ -34,6 +34,19 @@ const payloadCte = {
   dt_emissao: "2026-09-01T10:00:00-03:00",
   servico: { valor_prestacao: 150 },
   tomador: { cpf_cnpj: "12345678000195" },
+  // CT-e completo o bastante para a SEFAZ: remetente/destinatário com
+  // município (início/fim da prestação) e carga com valor, produto e peso.
+  remetente: {
+    cnpj_cpf: "12345678000195",
+    razao_social: "Cliente Remetente LTDA",
+    endereco: { codigo_municipio: "4106902", nome_municipio: "Curitiba", uf: "PR" },
+  },
+  destinatario: {
+    cnpj_cpf: "11222333000181",
+    razao_social: "Destino SA",
+    endereco: { codigo_municipio: "3548500", nome_municipio: "Santos", uf: "SP" },
+  },
+  carga: { valor_carga: 50000, produto_predominante: "Grãos", peso: 27000 },
   chave_nfe_referenciada: "35240000000000000000000000000000000000000000",
 };
 
@@ -134,9 +147,28 @@ function stubMdfeRelacionamentos() {
       status: "processado",
       manifesto_id: null,
       valor_frete: 150,
-      valor_carga: 150,
+      valor_carga: 50000,
+      cliente_id: 7,
+      payload_json: {
+        carga: { peso: 27000, valor_carga: 50000 },
+        destinatario: {
+          endereco: { codigo_municipio: "3304557", nome_municipio: "Rio de Janeiro", uf: "RJ" },
+        },
+      },
     },
   ]);
+  stubPrisma("fiscal_clientes", "findMany", async () => [
+    { id: 7, cnpj_cpf: "12345678000195", razao_social: "Cliente Remetente LTDA" },
+  ]);
+  // Dados fiscais do veículo de tração (tara, UF, carroceria).
+  stubPrisma("fiscal_veiculo_dados", "findFirst", async () => ({
+    caminhao_id: 20,
+    tara_kg: 9000,
+    cap_kg: 23000,
+    uf: "SP",
+    tipo_carroceria: "03",
+    renavam: "12345678901",
+  }));
 }
 
 function stubClaim(table, row) {
@@ -283,7 +315,7 @@ describe("CT-e ciclo com Brasil NFe mockada", () => {
     });
     stubPrisma("fiscal_clientes", "findFirst",  async ({ where }) => {
       if (Number(where.tenant_id) !== 1) return null;
-      return { id: 7, tenant_id: 1, cnpj_cpf: "12345678000195" };
+      return { id: 7, tenant_id: 1, cnpj_cpf: "12345678000195", razao_social: "Cliente Remetente LTDA" };
     });
     stubEmpresa(1);
     let envios = 0;
@@ -336,6 +368,7 @@ describe("CT-e ciclo com Brasil NFe mockada", () => {
       id: 7,
       tenant_id: 1,
       cnpj_cpf: "12345678000195",
+      razao_social: "Cliente Remetente LTDA",
     }));
     stubEmpresa(1);
     BrasilNFeClient.enviarConhecimentoTransporte = async () => ({
@@ -406,6 +439,8 @@ describe("MDF-e ciclo com Brasil NFe mockada", () => {
           { codigo_municipio: "3550308", nome_municipio: "Sao Paulo" },
         ],
         numero_apolice: "AP-1",
+        cnpj_seguradora: "11222333000181",
+        prod_pred: { descricao: "Grãos", tp_carga: "01" },
       },
       emissao_iniciada_em: null,
       criado_em: new Date(),
@@ -426,8 +461,18 @@ describe("MDF-e ciclo com Brasil NFe mockada", () => {
     });
     stubEmpresa(1);
     let envios = 0;
-    BrasilNFeClient.enviarManifestoTransporte = async () => {
+    BrasilNFeClient.enviarManifestoTransporte = async (body) => {
       envios += 1;
+      // Contrato oficial: CT-e vinculado em descarregamentos[].chaveDfe,
+      // tração completa em Rodoviario.
+      assert.deepEqual(body.descarregamentos, [
+        { codMunicipio: 3304557, municipio: "Rio de Janeiro", chaveDfe: CHAVE_CTE },
+      ]);
+      assert.equal(body.Rodoviario.placa, "ABC1D23");
+      assert.equal(body.Rodoviario.tara, 9000);
+      assert.equal(body.Rodoviario.tipoCarroceria, 3);
+      assert.equal(body.valor, 50000);
+      assert.equal(body.peso, 27000);
       return { status: 2, chave: CHAVE_MDFE };
     };
 
@@ -548,6 +593,7 @@ describe("CT-e recuperação / anti-duplicidade", () => {
       id: 7,
       tenant_id: 1,
       cnpj_cpf: "12345678000195",
+      razao_social: "Cliente Remetente LTDA",
     }));
     stubEmpresa(1);
   }

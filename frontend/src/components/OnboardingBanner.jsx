@@ -2,9 +2,12 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../lib/apiClient.js";
 import { Button } from "./ui";
+import Icon from "./ui/Icon.jsx";
 
 /**
  * Checklist de primeiros passos — some após concluir ou dispensar.
+ * Passos em grade (numerados, os concluídos marcados no lugar), para o
+ * título nunca ser espremido pelos botões em telas largas.
  */
 export default function OnboardingBanner({ onDismissed }) {
   const [status, setStatus] = useState(null);
@@ -55,57 +58,85 @@ export default function OnboardingBanner({ onDismissed }) {
     }
   };
 
+  const steps = status.steps || [];
   const done = status.progress?.completed ?? 0;
-  const total = status.progress?.total ?? status.steps?.length ?? 0;
+  const total = status.progress?.total ?? steps.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  const pending = (status.steps || []).filter((step) => !step.done);
-  const finished = (status.steps || []).filter((step) => step.done);
+  const proximo = steps.find((s) => !s.done);
 
   return (
-    <div className="card overflow-hidden">
-      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
+    <section className="card p-4 sm:p-5" aria-labelledby="onboarding-titulo">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
           <div
-            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
             style={{ background: `conic-gradient(#0891B2 ${pct * 3.6}deg, #E3E8EF 0deg)` }}
             aria-hidden
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-xs font-bold tabular-nums text-text-primary">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-xs font-bold tabular-nums text-text-primary">
               {done}/{total}
             </span>
           </div>
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold text-text-primary">Primeiros passos</h2>
+            <h2 id="onboarding-titulo" className="text-[15px] font-semibold text-text-primary">
+              Primeiros passos
+            </h2>
             <p className="text-sm text-text-secondary">
-              {done} de {total} concluídos — configure a operação em minutos.
+              {done === 0
+                ? "Configure a operação em poucos minutos."
+                : `${done} de ${total} concluídos. Falta pouco.`}
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {pending.map((step) => (
-            <Link
-              key={step.id}
-              to={step.href}
-              className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-white hover:bg-primary-light"
-            >
-              {step.title} <span aria-hidden>→</span>
-            </Link>
-          ))}
-          <Button variant="ghost" size="sm" loading={busy} onClick={complete}>
-            Dispensar
-          </Button>
-        </div>
+        <Button variant="ghost" size="sm" loading={busy} onClick={complete} className="shrink-0">
+          Dispensar
+        </Button>
       </div>
-      {finished.length ? (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border bg-slate-50/60 px-4 py-2.5 text-xs text-text-secondary sm:px-5">
-          {finished.map((step) => (
-            <li key={step.id} className="inline-flex items-center gap-1.5">
-              <span className="text-emerald-600" aria-hidden>✓</span>
-              <Link to={step.href} className="hover:text-text-primary">{step.title}</Link>
+
+      <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        {steps.map((step, i) => {
+          const atual = proximo?.id === step.id;
+          return (
+            <li key={step.id}>
+              <Link
+                to={step.href}
+                className={`group flex h-full items-start gap-3 rounded-xl border p-3 transition-colors ${
+                  step.done
+                    ? "border-emerald-200 bg-emerald-50/60"
+                    : atual
+                      ? "border-secondary bg-cyan-50/60 hover:bg-cyan-50"
+                      : "border-border bg-white hover:border-border-strong hover:bg-slate-50"
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    step.done
+                      ? "bg-emerald-600 text-white"
+                      : atual
+                        ? "bg-secondary text-white"
+                        : "bg-slate-100 text-text-secondary"
+                  }`}
+                  aria-hidden
+                >
+                  {step.done ? <Icon name="check" className="h-3.5 w-3.5" /> : i + 1}
+                </span>
+                <span className="min-w-0">
+                  <span
+                    className={`block text-sm font-medium leading-5 ${
+                      step.done ? "text-emerald-900" : "text-text-primary"
+                    }`}
+                  >
+                    {step.title}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-text-secondary">
+                    {step.done ? "Concluído" : atual ? "Próximo passo →" : "Começar →"}
+                  </span>
+                </span>
+              </Link>
             </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

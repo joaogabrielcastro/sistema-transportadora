@@ -67,11 +67,3 @@ test("montarPayloadCte sem empresa: Emit undefined (compat. chamada de 2 args)",
   assert.equal(payload.ModeloDocumento, 57);
 });
 
-test("montarPayloadCte com empresa: Emit.CRT e Emit.IE preenchidos", () => {
-  const payload = montarPayloadCte(dtoCte, undefined, {
-    crt: 3,
-    inscricao_estadual: "123456789",
-  });
-  assert.equal(payload.Emit.CRT, 3);
-  assert.equal(payload.Emit.IE, "123456789");
-});

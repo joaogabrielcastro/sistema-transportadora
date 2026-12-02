@@ -121,7 +121,8 @@ test.describe("Fiscal MDF-e", () => {
       }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Salvar rascunho" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "1. Viagem" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "1. Documentos" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "2. Viagem" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continuar" })).toBeVisible();
     await page.getByRole("button", { name: "3. Seguro e ANTT" }).click();
     await expect(page.getByLabel("Número do CIOT")).toBeVisible();

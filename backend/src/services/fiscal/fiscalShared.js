@@ -1,3 +1,4 @@
+import { config } from "../../config/index.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import prisma from "../../lib/prisma.js";
@@ -85,6 +86,10 @@ export function montarPayloadCancelamento({
   return {
     ChaveNF: chave ?? undefined,
     Justificativa: justificativa,
+    // Contrato oficial: o ambiente vai no corpo (sem ele, o cancelamento pode
+    // ir para o ambiente errado). TipoDocumento 0 = NF-e/CT-e/MDF-e.
+    TipoAmbiente: config.fiscal.ambiente,
+    TipoDocumento: 0,
     NumeroProtocolo: protocolo ?? undefined,
     NumeroSequencial: EVENTO_PRIMEIRO_SEQUENCIAL,
     DataEvento: new Date().toISOString(),

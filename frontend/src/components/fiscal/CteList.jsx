@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import PropTypes from "prop-types";
+import { Link } from "react-router-dom";
 import { Button, LoadingSpinner, StatusBadge } from "../ui";
 import EmptyState from "../EmptyState.jsx";
 import {
@@ -237,6 +238,15 @@ export default function CteList({
                       >
                         Consultar
                       </Button>
+                    )}
+                    {podeCancelar && row.manifesto_id == null && (
+                      <Link
+                        to={`/fiscal/mdfe?cte=${row.id}`}
+                        className="inline-flex min-h-8 items-center rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:opacity-90"
+                        title="Abre o MDF-e com este CT-e: veículo, motorista, rota e carga já preenchidos"
+                      >
+                        Gerar MDF-e
+                      </Link>
                     )}
                     {podeCancelar && (
                       <Button

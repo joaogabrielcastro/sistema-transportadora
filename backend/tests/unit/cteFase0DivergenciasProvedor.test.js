@@ -4,7 +4,6 @@ import { emitirCteSchema } from "../../src/schemas/fiscalSchema.js";
 import {
   colunasContingenciaTribFed,
   montarImpCte,
-  montarPayloadCte,
   normalizarParticipantesCte,
 } from "../../src/services/fiscal/CteService.js";
 
@@ -67,16 +66,6 @@ test("0.7 sem tomador no objeto cru: nenhuma linha 'toma' (compatível pra trás
   const linhas = normalizarParticipantesCte({ remetente: { razao_social: "X" } });
   assert.equal(linhas.length, 1);
   assert.ok(!linhas.some((l) => l.papel === "toma"));
-});
-
-test("0.7 montarPayloadCte envia o objeto Tomador por inteiro", () => {
-  const dto = emitirCteSchema.parse({
-    ...baseCte,
-    tomador: { cpf_cnpj: "12345678000195", razao_social: "Tomador LTDA" },
-  });
-  const payload = montarPayloadCte(dto, undefined, undefined);
-  assert.equal(payload.Tomador.razao_social, "Tomador LTDA");
-  assert.equal(payload.Tomador.cpf_cnpj, "12345678000195");
 });
 
 // ------------------------------------------------------------------ 0.8

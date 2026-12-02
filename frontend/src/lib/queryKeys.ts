@@ -74,6 +74,8 @@ export const queryKeys = {
     seguroConfig: () => ["fiscal", "seguro", "config"] as const,
     veiculoDados: (caminhaoId: number | string) =>
       ["fiscal", "veiculo-dados", String(caminhaoId ?? "")] as const,
+    mdfeHeranca: (cteIds: string) =>
+      ["fiscal", "mdfe", "heranca", cteIds] as const,
     reboquesPreview: (params: ListParams) =>
       ["fiscal", "mdfe", "reboques-preview", params] as const,
   },

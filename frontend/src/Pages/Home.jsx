@@ -16,6 +16,7 @@ import EmptyState from "../components/EmptyState.jsx";
 import OnboardingBanner from "../components/OnboardingBanner.jsx";
 import PlanQuotaBanner from "../components/PlanQuotaBanner.jsx";
 import OpsAlertsPanel from "../components/dashboard/OpsAlertsPanel.jsx";
+import ModulosOperacao from "../components/dashboard/ModulosOperacao.jsx";
 import { quickActionsFor } from "../components/layout/quickActions.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { PERMISSIONS, userHasPermission } from "../utils/permissions.js";
@@ -233,6 +234,12 @@ const Home = () => {
       {canSeeTelemetry ? (
         <FleetNowCard rows={telemetryQuery.data || []} loading={telemetryQuery.isLoading} />
       ) : null}
+
+      <ModulosOperacao
+        verViagens={userHasPermission(user, PERMISSIONS.VIAGENS_READ)}
+        criarViagem={userHasPermission(user, PERMISSIONS.VIAGENS_CREATE)}
+        telemetriaAtiva={user?.features?.telemetria === true}
+      />
 
       {canReadAlerts ? (
         <section id="pendencias" className="scroll-mt-24" aria-label="Pendências da operação">

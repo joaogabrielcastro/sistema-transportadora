@@ -17,7 +17,9 @@ const DEPOIS = "2026-02-01T10:00:00-03:00";
 const ANTES = "2025-12-20T10:00:00-03:00";
 const empresaSN = { crt: 1 };
 const empresaNormal = { crt: 3 };
-const ibscbsOk = { cst: "000", base: 1000, cbs_valor: 90, ibs_uf_valor: 60 };
+// O que a Brasil NFe precisa no imp.IBSCBS: as alíquotas (CST sai da classificação).
+const ibscbsOk = { ibs_uf_aliquota: 0.1, ibs_mun_aliquota: 0, cbs_aliquota: 0.9 };
+const icmsOk = { cst: "00", base: 1000, aliquota: 12, valor: 120 };
 
 test("regimeSimplesNacional: 1, 2 e 4 são SN/isentos de IBSCBS; só 3 (regime normal) não", () => {
   assert.equal(regimeSimplesNacional(1), true);
@@ -40,21 +42,65 @@ test("Simples Nacional sem IBSCBS: não lança", () => {
 
 test("regime normal sem IBSCBS após 05/01/2026: lança", () => {
   assert.throws(
-    () => validarImpostoCte({ icms: { cst: "00" } }, empresaNormal, DEPOIS),
+    () => validarImpostoCte({ icms: icmsOk }, empresaNormal, DEPOIS),
     /IBS\/CBS/,
   );
 });
 
-test("regime normal com IBSCBS: não lança", () => {
+test("regime normal com as alíquotas de IBS/CBS: não lança (CST e cClassTrib opcionais)", () => {
   assert.doesNotThrow(() =>
-    validarImpostoCte({ ibscbs: ibscbsOk }, empresaNormal, DEPOIS),
+    validarImpostoCte({ icms: icmsOk, ibscbs: ibscbsOk }, empresaNormal, DEPOIS),
+  );
+});
+
+test("regime normal com CST e valor de IBS/CBS mas sem alíquotas: lança (a API usa as alíquotas)", () => {
+  assert.throws(
+    () =>
+      validarImpostoCte(
+        { icms: icmsOk, ibscbs: { cst: "000", base: 1000, cbs_valor: 90 } },
+        empresaNormal,
+        DEPOIS,
+      ),
+    /alíquota do IBS UF.*alíquota do IBS Município.*alíquota da CBS/,
   );
 });
 
 test("regime normal sem IBSCBS mas emissão anterior a 05/01/2026: não lança", () => {
   assert.doesNotThrow(() =>
-    validarImpostoCte({ icms: { cst: "00" } }, empresaNormal, ANTES),
+    validarImpostoCte({ icms: icmsOk }, empresaNormal, ANTES),
   );
+});
+
+test("regime normal: ICMS sem CST é recusado (não há o CST 90 automático do Simples)", () => {
+  assert.throws(
+    () => validarImpostoCte({ ibscbs: ibscbsOk }, empresaNormal, DEPOIS),
+    /CST do ICMS/,
+  );
+});
+
+test("regime normal: CST 00 exige base, alíquota e valor; CST 20 também a redução", () => {
+  assert.throws(
+    () => validarImpostoCte({ icms: { cst: "00", base: 1000 }, ibscbs: ibscbsOk }, empresaNormal, DEPOIS),
+    /alíquota, valor do ICMS/,
+  );
+  assert.throws(
+    () =>
+      validarImpostoCte(
+        { icms: { cst: "20", base: 800, aliquota: 12, valor: 96 }, ibscbs: ibscbsOk },
+        empresaNormal,
+        DEPOIS,
+      ),
+    /redução da base/,
+  );
+});
+
+test("regime normal: CST 40/41/90 não exige valores", () => {
+  for (const cst of ["40", "41", "90"]) {
+    assert.doesNotThrow(
+      () => validarImpostoCte({ icms: { cst }, ibscbs: ibscbsOk }, empresaNormal, DEPOIS),
+      cst,
+    );
+  }
 });
 
 test("montarImpCte sem campos novos devolve exatamente dto.imposto", () => {
@@ -82,7 +128,7 @@ test("montarImpCte isento (CST 40) sem valor: bloco ICMS só com CST", () => {
 test("montarImpCte mescla IBSCBS sobre imposto livre sem descartar o que veio", () => {
   const imp = montarImpCte({
     imposto: { ICMS: { CST: "90" }, vTotTrib: 5 },
-    ibscbs: ibscbsOk,
+    ibscbs: { ...ibscbsOk, base: 1000, cst: "000", cbs_valor: 9 },
   });
   assert.equal(imp.vTotTrib, 5);
   assert.equal(imp.ICMS.CST, "90");
@@ -91,6 +137,7 @@ test("montarImpCte mescla IBSCBS sobre imposto livre sem descartar o que veio", 
   assert.equal(imp.IBSCBS.BaseCalculo, 1000);
   assert.equal(imp.IBSCBS.CST, undefined);
   assert.equal(imp.IBSCBS.vCBS, undefined);
+  assert.equal(imp.IBSCBS.AliquotaCBS, 0.9);
 });
 
 test("montarImpCte IBSCBS: alíquotas e reduções entram no payload quando preenchidas (PARTE 1/2)", () => {

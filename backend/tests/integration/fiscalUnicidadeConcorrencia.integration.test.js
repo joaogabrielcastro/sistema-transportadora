@@ -37,6 +37,19 @@ function payloadCteRascunho(clienteId, extras = {}) {
     dt_emissao: new Date().toISOString(),
     servico: { valor_prestacao: 150 },
     tomador: { cpf_cnpj: "12345678000195" },
+    // Dados mínimos que a SEFAZ exige: remetente/destinatário com município
+    // (início/fim da prestação) e carga com valor, produto e peso.
+    remetente: {
+      cnpj_cpf: "12345678000195",
+      razao_social: "Remetente Teste",
+      endereco: { codigo_municipio: "3550308", nome_municipio: "São Paulo", uf: "SP" },
+    },
+    destinatario: {
+      cnpj_cpf: "11222333000181",
+      razao_social: "Destino Teste",
+      endereco: { codigo_municipio: "3304557", nome_municipio: "Rio de Janeiro", uf: "RJ" },
+    },
+    carga: { valor_carga: 10000, produto_predominante: "Peças", peso: 1200 },
     chave_nfe_referenciada: CHAVE_NFE_TESTE,
     ...extras,
   };
@@ -475,11 +488,16 @@ test(
           data_emissao: new Date().toISOString(),
           rodoviario: {
             placa: "ABC1D23",
+            tara_kg: 9000,
+            uf: "SP",
             condutores: [{ nome: "Joao Motorista", cpf: "12345678909" }],
           },
           cte_ids: [cteDraft.body.data.id],
+          municipios_carrega: [{ codigo_municipio: "3550308", nome_municipio: "São Paulo" }],
           resp_seg: 1,
           numero_apolice: "AP-UNI-1",
+          cnpj_seguradora: "11222333000181",
+          prod_pred: { descricao: "Peças", tp_carga: "05" },
         });
       assert.equal(mdfeDraft.status, 201, mdfeDraft.body?.error);
       const mdfeId = mdfeDraft.body.data.id;
@@ -638,11 +656,16 @@ test(
           data_emissao: new Date().toISOString(),
           rodoviario: {
             placa: "ABC1D23",
+            tara_kg: 9000,
+            uf: "SP",
             condutores: [{ nome: "Joao Motorista", cpf: "12345678909" }],
           },
           cte_ids: [cteDraft.body.data.id],
+          municipios_carrega: [{ codigo_municipio: "3550308", nome_municipio: "São Paulo" }],
           resp_seg: 1,
           numero_apolice: "AP-ENC-1",
+          cnpj_seguradora: "11222333000181",
+          prod_pred: { descricao: "Peças", tp_carga: "05" },
         });
       assert.equal(mdfeDraft.status, 201, mdfeDraft.body?.error);
       const mdfeEmit = await request(app)

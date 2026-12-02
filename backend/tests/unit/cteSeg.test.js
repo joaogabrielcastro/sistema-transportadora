@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emitirCteSchema } from "../../src/schemas/fiscalSchema.js";
-import { montarSegCte, montarPayloadCte } from "../../src/services/fiscal/CteService.js";
+import { montarSegCte } from "../../src/services/fiscal/CteService.js";
 import { montarGrupoSeguro } from "../../src/services/fiscal/fiscalShared.js";
 
 /**
@@ -74,14 +74,3 @@ test("schema aceita seg opcional e NÃO exige nada quando ausente", () => {
   assert.equal(ok.seg.cnpj_seguradora, "12345678000195");
 });
 
-test("montarPayloadCte expõe Seg quando informado e omite quando não", () => {
-  const comSeg = montarPayloadCte(
-    emitirCteSchema.parse({ ...baseCte, seg: { responsavel: 5 } }),
-    undefined,
-    undefined,
-  );
-  assert.equal(comSeg.Seg[0].indicadorResponsavel, 5);
-
-  const semSeg = montarPayloadCte(emitirCteSchema.parse(baseCte), undefined, undefined);
-  assert.equal(semSeg.Seg, undefined);
-});

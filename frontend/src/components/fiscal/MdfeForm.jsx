@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import { Alert, Button, Card, FormField, SearchableSelect } from "../ui";
 import { FiscalFormSteps, FiscalFormStepNav } from "./FiscalFormSteps.jsx";
 import { formatCaminhaoOptions } from "../../utils/caminhaoOptions.js";
-import { useReboquesPreviewQuery } from "../../hooks";
+import { useMdfeHerancaQuery, useReboquesPreviewQuery } from "../../hooks";
 import { mdfeExigeGruposAntt } from "../../utils/fiscalForms.js";
 import {
   ciotRegistradoNoContrato,
@@ -87,9 +87,10 @@ const MODAL_OPTIONS = [
   { value: "4", label: "4 — Ferroviário" },
 ];
 
+// Documentos primeiro: escolhidos os CT-e, a viagem já vem preenchida deles.
 const MDFE_FASES = [
-  "Viagem",
   "Documentos",
+  "Viagem",
   "Seguro e ANTT",
   "Produto",
 ];
@@ -293,6 +294,46 @@ export default function MdfeForm({
     () => ctesVinculaveis.filter((c) => cteIds.includes(c.id)),
     [ctesVinculaveis, cteIds],
   );
+
+  // Documentos encadeados: ao escolher os CT-e, o MDF-e herda deles o que
+  // ainda estiver vazio (veículo, motorista, UFs, municípios de carga, produto
+  // e contrato de frete). O que o usuário já digitou não é sobrescrito.
+  const heranca = useMdfeHerancaQuery(cteIds);
+  const [herdadosAplicados, setHerdadosAplicados] = useState([]);
+  useEffect(() => {
+    const campos = heranca.data?.campos;
+    if (!campos) return;
+    const aplicados = [];
+    setForm((f) => {
+      const next = { ...f };
+      const herda = (chave, valor, rotulo) => {
+        if (valor == null || valor === "" || String(f[chave] ?? "").trim()) return;
+        next[chave] = String(valor);
+        aplicados.push(rotulo);
+      };
+      herda("caminhao_id", campos.caminhao_id, "veículo");
+      herda("motorista_id", campos.motorista_id, "motorista");
+      herda("uf_carregamento", campos.uf_carregamento, "UF de carregamento");
+      herda("uf_descarregamento", campos.uf_descarregamento, "UF de descarregamento");
+      herda("prod_pred_descricao", campos.prod_pred?.descricao, "produto predominante");
+      herda("contrato_frete_id", campos.contrato_frete_id, "contrato de frete");
+      return next;
+    });
+    if (campos.motorista_id) setModoCondutor((m) => (m === "manual" && form.condutor_cpf ? m : "cadastrado"));
+    if (Array.isArray(campos.municipios_carrega) && campos.municipios_carrega.length > 0) {
+      setMunicipiosCarrega((atual) => {
+        const vazio = atual.every((m) => !String(m.codigo_municipio || "").trim());
+        if (!vazio) return atual;
+        aplicados.push("municípios de carregamento");
+        return campos.municipios_carrega.map((m) => ({
+          codigo_municipio: m.codigo_municipio || "",
+          nome_municipio: m.nome_municipio || "",
+        }));
+      });
+    }
+    setHerdadosAplicados((prev) => [...new Set([...prev, ...aplicados])]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heranca.data]);
 
   const exigeAntt = mdfeExigeGruposAntt(form.tipo_emitente);
   const anttRntrcDigits = form.antt_rntrc.replace(/\D/g, "");
@@ -525,7 +566,7 @@ export default function MdfeForm({
           onSelect={setFase}
         />
 
-        {fase === 0 && (
+        {fase === 1 && (
         <>
         <div className="grid gap-4 md:grid-cols-2">
           <SearchableSelect
@@ -830,7 +871,7 @@ export default function MdfeForm({
         </>
         )}
 
-        {fase === 1 && (
+        {fase === 0 && (
         <>
         <div className="rounded-lg border border-border p-4 space-y-3">
           <div>
@@ -872,6 +913,15 @@ export default function MdfeForm({
               {cteIds.length} CT-e selecionado(s).
             </p>
           )}
+          {herdadosAplicados.length > 0 && (
+            <Alert
+              type="info"
+              message={`Preenchido a partir dos CT-e: ${herdadosAplicados.join(", ")}. Valor, peso e destino de cada CT-e também vêm deles na emissão — confira e ajuste se precisar.`}
+            />
+          )}
+          {heranca.data?.conflitos?.length > 0 && (
+            <Alert type="warning" message={heranca.data.conflitos.join(" ")} />
+          )}
 
           {/* ------------------------------------------------------------ */}
           {/* PARTE 5.1 — infMunDescarga: município de descarga por CT-e */}
@@ -882,7 +932,8 @@ export default function MdfeForm({
                 Município de descarga por documento (infMunDescarga)
               </p>
               <p className="text-xs text-text-secondary">
-                Opcional. Se informar para um CT-e, informe para todos os
+                Opcional — em branco, cada CT-e é descarregado no município do
+                destinatário (ou recebedor) informado nele. Se informar para um CT-e, informe para todos os
                 selecionados — o manifesto passa a agrupar os documentos por
                 município de descarregamento.
               </p>

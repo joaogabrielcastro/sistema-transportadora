@@ -26,4 +26,6 @@ export {
   useFiscalVeiculoDadosQuery,
   useSaveFiscalVeiculoDadosMutation,
   useReboquesPreviewQuery,
+  useMdfeHerancaQuery,
+  buscarSugestaoContratoDoCte,
 } from "./useFiscalQueries.js";

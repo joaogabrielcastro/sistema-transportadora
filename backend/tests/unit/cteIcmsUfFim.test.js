@@ -4,7 +4,6 @@ import { emitirCteSchema } from "../../src/schemas/fiscalSchema.js";
 import {
   validarIcmsUfFimCte,
   montarImpCte,
-  montarPayloadCte,
 } from "../../src/services/fiscal/CteService.js";
 
 /**
@@ -98,20 +97,6 @@ test("montarImpCte inclui o grupo Difal quando difal veio, e não mexe no impost
   const comDifal = montarImpCte({ difal: difalCompleto });
   assert.equal(comDifal.Difal.BaseCalculoUfDestino, 100);
   assert.equal(comDifal.Difal.AliquotaICMSUfDestino, 18);
-});
-
-test("schema aceita uf_ini/uf_fim/tomador_ind_ie/difal e payload leva UFIni/UFFim", () => {
-  const dto = emitirCteSchema.parse({
-    ...baseCte,
-    uf_ini: "SP",
-    uf_fim: "MG",
-    tomador_ind_ie: 9,
-    difal: difalCompleto,
-  });
-  const payload = montarPayloadCte(dto, undefined, undefined);
-  assert.equal(payload.UFIni, "SP");
-  assert.equal(payload.UFFim, "MG");
-  assert.equal(payload.Imposto.Difal.ValorICMSUfDestino, 18);
 });
 
 test("schema rejeita tomador_ind_ie fora de {1,2,9}", () => {

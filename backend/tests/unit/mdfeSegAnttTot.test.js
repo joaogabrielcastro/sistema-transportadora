@@ -5,7 +5,6 @@ import {
   assertSeguroMdfe,
   validarInfAnttMdfe,
   validarProdPredMdfe,
-  calcularTotMdfe,
   montarPayloadMdfe,
 } from "../../src/services/fiscal/MdfeService.js";
 import { emitirMdfeSchema } from "../../src/schemas/fiscalSchema.js";
@@ -76,15 +75,6 @@ test("prodPred (2.4): mesmo critério do infANTT", () => {
   );
 });
 
-test("tot (2.3): soma valor_frete dos CT-e vinculados", () => {
-  const tot = calcularTotMdfe([
-    { valor_frete: 1500 },
-    { valor_frete: 2500.5 },
-  ]);
-  assert.equal(tot.qCTe, 2);
-  assert.equal(tot.vCarga, 4000.5);
-});
-
 test("montarPayloadMdfe sem tot: valor/peso seguem o DTO (frota própria intacta)", () => {
   const dto = baseDto();
   dto.valor = 9999;
@@ -96,31 +86,3 @@ test("montarPayloadMdfe sem tot: valor/peso seguem o DTO (frota própria intacta
   assert.equal(payload.tot, undefined);
 });
 
-test("montarPayloadMdfe com tot: totais calculados têm precedência", () => {
-  const payload = montarPayloadMdfe(baseDto(), "ABC1D23", [], [], [], {
-    qCTe: 2,
-    vCarga: 4000.5,
-    qCarga: undefined,
-  });
-  assert.equal(payload.valor, 4000.5);
-  assert.equal(payload.tot.qCTe, 2);
-});
-
-test("montarPayloadMdfe: infANTT / prodPred / infMunCarrega / ide quando presentes", () => {
-  const dto = emitirMdfeSchema.parse({
-    data_emissao: "2026-09-01T12:00:00-03:00",
-    uf_carregamento: "SP",
-    uf_descarregamento: "MG",
-    rodoviario: {},
-    cte_ids: [1],
-    inf_antt: { rntrc: "123456789", ciot: "999" },
-    prod_pred: { descricao: "Soja", ncm: "12019000" },
-    municipios_carrega: [{ codigo_municipio: "3550308", nome_municipio: "São Paulo" }],
-    ide: { uf_ini: "SP", uf_fim: "MG", tp_transp: 1 },
-  });
-  const payload = montarPayloadMdfe(dto, "ABC1D23", [], [], []);
-  assert.equal(payload.infANTT.RNTRC, "123456789");
-  assert.equal(payload.produtoPredominante.xProd, "Soja");
-  assert.equal(payload.infMunCarrega[0].cMunCarrega, "3550308");
-  assert.equal(payload.ide.UFIni, "SP");
-});

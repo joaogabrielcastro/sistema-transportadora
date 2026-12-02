@@ -27,6 +27,19 @@ function payloadCteRascunho(clienteId, extras = {}) {
     dt_emissao: new Date().toISOString(),
     servico: { valor_prestacao: 150 },
     tomador: { cpf_cnpj: "12345678000195" },
+    // Dados mínimos que a SEFAZ exige: remetente/destinatário com município
+    // (início/fim da prestação) e carga com valor, produto e peso.
+    remetente: {
+      cnpj_cpf: "12345678000195",
+      razao_social: "Remetente Teste",
+      endereco: { codigo_municipio: "3550308", nome_municipio: "São Paulo", uf: "SP" },
+    },
+    destinatario: {
+      cnpj_cpf: "11222333000181",
+      razao_social: "Destino Teste",
+      endereco: { codigo_municipio: "3304557", nome_municipio: "Rio de Janeiro", uf: "RJ" },
+    },
+    carga: { valor_carga: 10000, produto_predominante: "Peças", peso: 1200 },
     chave_nfe_referenciada: CHAVE_NFE_TESTE,
     ...extras,
   };
@@ -322,6 +335,37 @@ test(
       assert.equal(emit2.status, 201, emit2.body?.error);
       assert.equal(emit2.body.data.status, "processado");
       assert.equal(fetchCalls, 1, "segunda emissão não pode chamar a Brasil NFe");
+
+      // Documentos encadeados: o MDF-e e o contrato de frete herdam do CT-e.
+      const heranca = await request(app)
+        .get("/api/fiscal/mdfe/heranca")
+        .query({ cte_ids: String(cteId) })
+        .set(a.authHeader);
+      assert.equal(heranca.status, 200, heranca.body?.error);
+      assert.equal(heranca.body.data.campos.uf_carregamento, "SP");
+      assert.equal(heranca.body.data.campos.uf_descarregamento, "RJ");
+      assert.deepEqual(heranca.body.data.campos.municipios_carrega, [
+        { codigo_municipio: "3550308", nome_municipio: "São Paulo" },
+      ]);
+      assert.equal(heranca.body.data.campos.prod_pred.descricao, "Peças");
+      const herancaB = await request(app)
+        .get("/api/fiscal/mdfe/heranca")
+        .query({ cte_ids: String(cteId) })
+        .set(b.authHeader);
+      // Outra empresa não enxerga nada dos CT-e do tenant A.
+      assert.equal(herancaB.status, 200);
+      assert.deepEqual(herancaB.body.data.campos, {});
+      assert.deepEqual(herancaB.body.data.herdados, []);
+      const sugestao = await request(app)
+        .get(`/api/fiscal/cte/${cteId}/sugestao-contrato`)
+        .set(a.authHeader);
+      assert.equal(sugestao.status, 200, sugestao.body?.error);
+      assert.equal(sugestao.body.data.codigo_municipio_destino, "3304557");
+      assert.equal(sugestao.body.data.cpf_cnpj_destinatario, "11222333000181");
+      const sugestaoB = await request(app)
+        .get(`/api/fiscal/cte/${cteId}/sugestao-contrato`)
+        .set(b.authHeader);
+      assert.equal(sugestaoB.status, 404);
 
       const draftRej = await request(app)
         .post("/api/fiscal/cte")

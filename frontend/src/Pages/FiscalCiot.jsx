@@ -8,6 +8,7 @@ import { extractApiArray, extractApiData } from "../utils/extractApiArray.js";
 import {
   useApiMutation,
   useCiotListQuery,
+  useCteListQuery,
   useFiscalEmpresasQuery,
   useMdfeListQuery,
 } from "../hooks";
@@ -63,6 +64,9 @@ export default function FiscalCiot() {
   );
   const mdfesQuery = useMdfeListQuery();
   const mdfes = useMemo(() => mdfesQuery.data || [], [mdfesQuery.data]);
+  // CT-e autorizados: o contrato de frete pode ser preenchido a partir deles.
+  const ctesQuery = useCteListQuery({ status: "processado" });
+  const ctes = useMemo(() => ctesQuery.data || [], [ctesQuery.data]);
 
   const [detalhe, setDetalhe] = useState({
     open: false,
@@ -291,6 +295,7 @@ export default function FiscalCiot() {
           caminhoes={caminhoes}
           motoristas={motoristas}
           mdfes={mdfes}
+          ctes={ctes}
           submitting={enviando}
           simulating={simulando}
           onSubmit={handleSalvarContrato}

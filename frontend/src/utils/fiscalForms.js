@@ -69,6 +69,34 @@ export function exigeGrupoIbsCbs(crt, dtEmissao = new Date()) {
 }
 
 /**
+ * Regime normal (Lucro Real / Presumido): o que falta no ICMS e no IBS/CBS do
+ * CT-e. Mesmas regras do CteService (validarIcmsRegimeNormal / validarImpostoCte).
+ * A Brasil NFe deduz o CST do IBS/CBS da classificação (padrão 000001) e usa o
+ * valor da prestação como base: o que ela precisa são as três alíquotas.
+ * Valores vazios ("") contam como não informados; 0 é informado.
+ * @returns {{ icms: string[], ibscbs: string[] }}
+ */
+export function pendenciasImpostoRegimeNormal({ crt, dtEmissao, icms = {}, ibscbs = {} }) {
+  const out = { icms: [], ibscbs: [] };
+  if (crt == null || crt === "" || regimeSimplesNacional(crt)) return out;
+  const vazio = (v) => v == null || String(v).trim() === "";
+  const cst = vazio(icms.cst) ? "" : String(icms.cst).trim().padStart(2, "0");
+  if (!cst) out.icms.push("CST do ICMS");
+  if (cst === "00" || cst === "20") {
+    if (vazio(icms.base)) out.icms.push("base de cálculo");
+    if (vazio(icms.aliquota)) out.icms.push("alíquota");
+    if (vazio(icms.valor)) out.icms.push("valor do ICMS");
+    if (cst === "20" && vazio(icms.reducao_base)) out.icms.push("redução da base");
+  }
+  if (exigeGrupoIbsCbs(crt, dtEmissao)) {
+    if (vazio(ibscbs.ibs_uf_aliquota)) out.ibscbs.push("alíquota IBS UF");
+    if (vazio(ibscbs.ibs_mun_aliquota)) out.ibscbs.push("alíquota IBS Município");
+    if (vazio(ibscbs.cbs_aliquota)) out.ibscbs.push("alíquota CBS");
+  }
+  return out;
+}
+
+/**
  * A empresa fiscal (CNPJ emissor) está sem CRT — bloqueia a emissão de CT-e na
  * tela, com mensagem clara, sem oferecer edição aqui (o cadastro de empresa
  * fiscal é outra área do sistema).

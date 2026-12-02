@@ -18,6 +18,55 @@ Documentação oficial usada na implementação:
 - https://www.brasilnfe.com.br/api/consultas
 - https://www.brasilnfe.com.br/autentication
 
+## Contrato conferido (dez/2026)
+
+A tradução para a API está em `backend/src/services/fiscal/brasilNfe/`:
+
+- `cteContrato.js` — `EnviarConhecimentoTransporte`: participantes
+  `{CpfCnpj, Nome, Ie, Endereco{CodMunicipio, Municipio, Uf...}, Contato}`,
+  `Tomador.TipoTomador` / `IndicadorIe` (deduzidos), `Servico` com município de
+  início/fim (endereço do expedidor/remetente e do recebedor/destinatário),
+  `Carga{ValorTotal, ProdutoPredominante, Detalhes, Documentos[].Chave}`,
+  `Modal{Tipo:1, Rodoviario{OCCs}}`, `ChavesComplementadas` / `ChaveSubstituida`.
+- `mdfeContrato.js` — `EnviarManifestoTransporte`: `Rodoviario` com tração
+  completa (tara/UF/RENAVAM/carroceria de *Dados fiscais do veículo*), `reboques`,
+  `CIOT`, `condutores`, `contratantes`; CT-e vinculados em
+  `descarregamentos[].chaveDfe` (município do recebedor/destinatário do CT-e);
+  `valor` = valor da mercadoria e `peso` = soma do peso dos CT-e.
+
+Antes de transmitir, o sistema lista em português o que falta (`pendenciasCte` /
+`pendenciasMdfe`) em vez de esperar a rejeição da SEFAZ. Testes:
+`tests/unit/cteContratoBrasilNfe.test.js` e `tests/unit/mdfeContratoBrasilNfe.test.js`.
+
+Simples Nacional: a Brasil NFe usa CST 90 automaticamente (não precisa informar ICMS).
+
+Regime normal (Lucro Real / Presumido, CRT 3) — cobrado antes de enviar, na tela e na API:
+
+- **ICMS**: CST obrigatório; em 00 e 20, base, alíquota e valor (20 também a
+  redução da base). 40/41/90 sem valores.
+- **IBS/CBS** (desde 05/01/2026): as alíquotas de IBS UF, IBS Município e CBS.
+  CST e classificação tributária (cClassTrib) são opcionais: a Brasil NFe usa
+  `000001` e o valor da prestação como base. As alíquotas e o CST do ICMS de
+  cada operação vêm do contador do cliente — o sistema não as calcula.
+NF em papel (modelo 1/1A) não existe no contrato da API — o CT-e é recusado com aviso.
+
+## Checklist para colocar um cliente em produção
+
+1. **Brasil NFe**: conta, CNPJ cadastrado, **Token** da empresa e **UserToken**.
+2. **Certificado A1** (.pfx + senha) enviado em *Fiscal → Empresa fiscal*;
+   conferir CRT, IE e RNTRC.
+3. **Veículos**: em *Dados fiscais do veículo*, tara, UF, RENAVAM e carroceria do
+   cavalo/truck e das carretas (o MDF-e não sai sem isso).
+4. **Motoristas** com CPF cadastrado.
+5. **Homologação** (`BRASIL_NFE_AMBIENTE=2`, servidor separado): emitir, consultar,
+   cancelar um CT-e; emitir, encerrar e cancelar um MDF-e. Só depois produção.
+6. **Averbação (AT&M)**: código, usuário e senha do cliente em *Seguro e averbação*;
+   testar em homologação da AT&M com o XML de um CT-e autorizado.
+7. **CIOT**: só é obrigatório quando o transporte é feito por TAC (autônomo) ou
+   equiparado. O provedor ainda não está definido — sem ele, informe o CIOT obtido
+   na operadora de pagamento de frete diretamente no MDF-e.
+8. **Volume persistente** em `/app/uploads` (XML/PDF e certificado).
+
 ## Variáveis de ambiente
 
 No `backend/.env`:
@@ -143,9 +192,9 @@ XML/PDF nas rotas `/xml` e `/pdf`.
 
 ## 13. Encerrar MDF-e
 
-Só `processado`. Informe UF/município/data para o registro interno.
-O payload oficial da Brasil NFe (`EncerrarManifestoTransporte`) envia
-`tipoAmbiente`, `chave`, `protocolo` e `numeroSequencial`.
+Só `processado`. UF/município/data informados vão no evento
+(`codMunicipio`, `uf`, `dataEncerramento` — opcionais na API; sem eles vale o
+último município de descarregamento e a data do envio).
 
 `POST /api/fiscal/mdfe/:id/encerrar` → status `encerrado`.
 

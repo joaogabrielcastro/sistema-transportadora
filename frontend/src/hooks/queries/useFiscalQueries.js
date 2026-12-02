@@ -108,6 +108,30 @@ export function useFiscalVeiculoDadosQuery(caminhaoId, { enabled = true } = {}) 
  * backend devolve `{ placa, tipo_veiculo, reboques, aviso }`; `aviso` traz a
  * pendência (sem dados fiscais, sem reboque, ...) sem estourar erro.
  */
+/**
+ * Prévia do encadeamento: o que o MDF-e herda dos CT-e escolhidos (veículo,
+ * motorista, UFs, municípios de carga, produto e contrato de frete).
+ */
+export function useMdfeHerancaQuery(cteIds = []) {
+  const ids = [...cteIds].map(Number).filter(Boolean).sort((a, b) => a - b).join(",");
+  return useQuery({
+    queryKey: queryKeys.fiscal.mdfeHeranca(ids),
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+    queryFn: async () =>
+      extractApiData(
+        await apiFetch({ method: "GET", url: "/fiscal/mdfe/heranca", params: { cte_ids: ids } }),
+      ),
+  });
+}
+
+/** Dados de um CT-e para preencher o contrato de frete (CIOT). */
+export async function buscarSugestaoContratoDoCte(cteId) {
+  return extractApiData(
+    await apiFetch({ method: "GET", url: `/fiscal/cte/${cteId}/sugestao-contrato` }),
+  );
+}
+
 export function useReboquesPreviewQuery({
   caminhaoId,
   dataEmissao,

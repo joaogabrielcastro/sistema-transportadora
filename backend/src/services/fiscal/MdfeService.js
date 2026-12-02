@@ -1,4 +1,5 @@
 import prisma from "../../lib/prisma.js";
+import { mdfeHerdaDosCtes } from "./fiscalEncadeado.js";
 import {
   destinoDoCte,
   montarPayloadMdfeBrasilNfe,
@@ -721,8 +722,32 @@ export async function persistirRelacionamentosMdfe(
   }
 }
 
+/** CT-e do tenant com o que o MDF-e pode herdar (veículo, motorista, rota, produto, contrato). */
+async function ctesParaHeranca(tenantId, cteIds) {
+  const ids = Array.isArray(cteIds) ? [...new Set(cteIds.map(Number).filter(Boolean))] : [];
+  if (ids.length === 0) return [];
+  return prisma.fiscal_ctes.findMany({
+    where: { id: { in: ids }, tenant_id: Number(tenantId) },
+    select: {
+      id: true,
+      payload_json: true,
+      caminhao_id: true,
+      motorista_id: true,
+      contrato_frete_id: true,
+      uf_ini: true,
+      uf_fim: true,
+    },
+  });
+}
+
 async function prepararEmissaoMdfe(tenantId, mdfeRow) {
-  const dto = emitirMdfeSchema.parse(mdfeRow.payload_json ?? {});
+  // Documentos encadeados: o que ficou vazio no MDF-e vem dos CT-e vinculados.
+  const bruto = mdfeRow.payload_json ?? {};
+  const heranca = mdfeHerdaDosCtes(bruto, await ctesParaHeranca(tenantId, bruto.cte_ids));
+  if (heranca.conflitos.length > 0) {
+    throw badRequest(heranca.conflitos.join("; "));
+  }
+  const dto = emitirMdfeSchema.parse(heranca.dto);
   const { caminhaoId, placa, tipoVeiculo, dadosFiscais } = await resolvePlaca(tenantId, dto);
   const { motoristaId, condutores } = await resolveCondutores(tenantId, dto);
   const reboques = await resolveReboques(
@@ -801,6 +826,17 @@ async function prepararEmissaoMdfe(tenantId, mdfeRow) {
 }
 
 export class MdfeService {
+  /**
+   * Prévia do encadeamento: o que um MDF-e com estes CT-e herda deles
+   * (veículo, motorista, UFs, municípios de carga, produto e contrato), para a
+   * tela já preencher. Não grava nada.
+   */
+  static async heranca(tenantId, cteIds) {
+    const ctes = await ctesParaHeranca(tenantId, cteIds);
+    const { dto, herdados, conflitos } = mdfeHerdaDosCtes({}, ctes);
+    return { campos: dto, herdados, conflitos };
+  }
+
   static async list(tenantId, { status } = {}) {
     const where = { tenant_id: Number(tenantId) };
     if (status) where.status = String(status);
@@ -1004,6 +1040,8 @@ export class MdfeService {
           chave_acesso: interpretacao.chave,
           brasil_nfe_id: identificadorInternoMdfe(mdfeRow.id),
           fiscal_empresa_id: empresa.id,
+          caminhao_id: caminhaoId,
+          motorista_id: motoristaId,
           payload_json: dto,
           ...colunasMdfeExtras(dto, tot),
           ...sefaz,

@@ -1,4 +1,5 @@
 import prisma from "../../lib/prisma.js";
+import { contratoFreteSugeridoDoCte } from "./fiscalEncadeado.js";
 import {
   montarCargaCte,
   montarModalCte as montarModalCteContrato,
@@ -1221,6 +1222,12 @@ export class CteService {
       documentoId: cte.id,
     });
     return serializePrisma(updated);
+  }
+
+  /** Dados do CT-e para preencher o contrato de frete (CIOT) sem redigitar. */
+  static async sugestaoContratoFrete(tenantId, id) {
+    const cte = await findOwnedOr404("fiscal_ctes", id, tenantId, "CT-e");
+    return contratoFreteSugeridoDoCte(cte);
   }
 
   /** Vincula (ou desvincula) o CT-e a um MDF-e do mesmo tenant. */

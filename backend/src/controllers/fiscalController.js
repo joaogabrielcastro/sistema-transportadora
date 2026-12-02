@@ -244,6 +244,13 @@ export const cteController = {
       data: await CteService.list(tenantId, { status: req.query.status }),
     });
   }),
+  sugestaoContrato: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    res.json({
+      success: true,
+      data: await CteService.sugestaoContratoFrete(tenantId, req.params.id),
+    });
+  }),
   get: catchAsync(async (req, res) => {
     const tenantId = requireTenantId(req);
     res.json({
@@ -397,6 +404,15 @@ export const mdfeController = {
       data: await MdfeService.emitirPorId(tenantId, req.params.id),
       message: "MDF-e emitido",
     });
+  }),
+  heranca: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    const ids = String(req.query.cte_ids || "")
+      .split(",")
+      .map((v) => Number(v))
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 200);
+    res.json({ success: true, data: await MdfeService.heranca(tenantId, ids) });
   }),
   previewReboques: catchAsync(async (req, res) => {
     const tenantId = requireTenantId(req);

@@ -6,6 +6,8 @@ import { formatCaminhaoOptions } from "../../utils/caminhaoOptions.js";
 import { CpfCnpjField, MoneyField } from "./FiscalFields.jsx";
 import { WEIGHT_CEILING_14_3 } from "../../utils/fiscalFieldMask.js";
 import { resolverEmpresaFiscalAtiva } from "../../utils/fiscalForms.js";
+import { buscarSugestaoContratoDoCte } from "../../hooks";
+import { parseApiError } from "../../lib/apiClient.js";
 import {
   TIPO_OPERACAO_CIOT,
   TIPO_PAGAMENTO_CIOT,
@@ -71,12 +73,15 @@ export default function CiotForm({
   caminhoes = [],
   motoristas = [],
   mdfes = [],
+  ctes = [],
   submitting = false,
   simulating = false,
   onSubmit,
   onSimular,
 }) {
   const [form, setForm] = useState(emptyForm);
+  const [cteOrigem, setCteOrigem] = useState("");
+  const [cteAviso, setCteAviso] = useState("");
   const [veiculos, setVeiculos] = useState([novoVeiculo(), novoVeiculo()]);
   const [pagamentos, setPagamentos] = useState([novoPagamento()]);
   const [erroLocal, setErroLocal] = useState("");
@@ -153,6 +158,54 @@ export default function CiotForm({
     });
   };
 
+  // Documentos encadeados: preenche destinatário, origem, destino, peso e
+  // veículo a partir de um CT-e já autorizado (só os campos vazios).
+  const preencherDoCte = async (id) => {
+    setCteOrigem(id);
+    setCteAviso("");
+    if (!id) return;
+    try {
+      const sug = await buscarSugestaoContratoDoCte(id);
+      const usados = [];
+      setForm((f) => {
+        const next = { ...f };
+        const herda = (campo, valor, rotulo) => {
+          if (valor == null || valor === "" || String(f[campo] ?? "").trim()) return;
+          next[campo] = String(valor);
+          usados.push(rotulo);
+        };
+        herda("cpf_cnpj_destinatario", sug.cpf_cnpj_destinatario, "destinatário");
+        herda("codigo_municipio_origem", sug.codigo_municipio_origem, "município de origem");
+        herda("codigo_municipio_destino", sug.codigo_municipio_destino, "município de destino");
+        herda("peso_carga", sug.peso_carga, "peso");
+        return next;
+      });
+      if (sug.caminhao_id && !form.caminhao_id) {
+        onPickCaminhao(String(sug.caminhao_id));
+        usados.push("veículo");
+      }
+      setCteAviso(
+        usados.length
+          ? `Preenchido a partir do CT-e: ${usados.join(", ")}. Confira antes de salvar.`
+          : "Os campos que o CT-e traria já estavam preenchidos.",
+      );
+    } catch (err) {
+      const parsed = await parseApiError(err);
+      setCteAviso(parsed.message || "Não foi possível ler o CT-e.");
+    }
+  };
+
+  const cteOptions = useMemo(
+    () =>
+      ctes.map((c) => ({
+        value: String(c.id),
+        label:
+          [c.numero && `CT-e ${c.numero}`, c.chave_acesso?.slice(-8)].filter(Boolean).join(" · ") ||
+          `CT-e #${c.id}`,
+      })),
+    [ctes],
+  );
+
   const setVeiculo = (idx, campo, valor) =>
     setVeiculos((vs) => vs.map((v, i) => (i === idx ? { ...v, [campo]: valor } : v)));
 
@@ -228,6 +281,21 @@ export default function CiotForm({
                 registrado depois, se a operação exigir.
               </p>
             </div>
+            {cteOptions.length > 0 && (
+              <div className="rounded-lg border border-border bg-slate-50/60 p-3">
+                <SearchableSelect
+                  label="Preencher a partir de um CT-e (opcional)"
+                  value={cteOrigem}
+                  onChange={preencherDoCte}
+                  options={cteOptions}
+                  placeholder="Número ou final da chave do CT-e"
+                  allowEmpty
+                  emptyLabel="Não usar CT-e"
+                  helperText="Traz destinatário, origem, destino, peso e veículo do CT-e já emitido."
+                />
+                {cteAviso && <p className="mt-2 text-xs text-text-secondary">{cteAviso}</p>}
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <SearchableSelect
                 label="Empresa fiscal (certificado)"
@@ -631,6 +699,7 @@ CiotForm.propTypes = {
   caminhoes: PropTypes.array,
   motoristas: PropTypes.array,
   mdfes: PropTypes.array,
+  ctes: PropTypes.array,
   submitting: PropTypes.bool,
   simulating: PropTypes.bool,
   onSubmit: PropTypes.func,

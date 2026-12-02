@@ -178,6 +178,11 @@ cte.get(
   requirePermission(PERMISSIONS.CTE_READ),
   cteController.baixarXml,
 );
+cte.get(
+  "/:id/sugestao-contrato",
+  requirePermission(PERMISSIONS.CTE_READ),
+  cteController.sugestaoContrato,
+);
 cte.get("/:id", requirePermission(PERMISSIONS.CTE_READ), cteController.get);
 cte.post(
   "/",
@@ -229,6 +234,11 @@ router.use("/cte", cte);
 // --------------------------------- MDF-e --------------------------------
 const mdfe = Router();
 mdfe.get("/", requirePermission(PERMISSIONS.MDFE_READ), mdfeController.list);
+mdfe.get(
+  "/heranca",
+  requirePermission(PERMISSIONS.MDFE_READ, PERMISSIONS.CTE_READ),
+  mdfeController.heranca,
+);
 mdfe.get(
   "/reboques-preview",
   requirePermission(PERMISSIONS.MDFE_READ),

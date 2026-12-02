@@ -336,6 +336,37 @@ test(
       assert.equal(emit2.body.data.status, "processado");
       assert.equal(fetchCalls, 1, "segunda emissão não pode chamar a Brasil NFe");
 
+      // Documentos encadeados: o MDF-e e o contrato de frete herdam do CT-e.
+      const heranca = await request(app)
+        .get("/api/fiscal/mdfe/heranca")
+        .query({ cte_ids: String(cteId) })
+        .set(a.authHeader);
+      assert.equal(heranca.status, 200, heranca.body?.error);
+      assert.equal(heranca.body.data.campos.uf_carregamento, "SP");
+      assert.equal(heranca.body.data.campos.uf_descarregamento, "RJ");
+      assert.deepEqual(heranca.body.data.campos.municipios_carrega, [
+        { codigo_municipio: "3550308", nome_municipio: "São Paulo" },
+      ]);
+      assert.equal(heranca.body.data.campos.prod_pred.descricao, "Peças");
+      const herancaB = await request(app)
+        .get("/api/fiscal/mdfe/heranca")
+        .query({ cte_ids: String(cteId) })
+        .set(b.authHeader);
+      // Outra empresa não enxerga nada dos CT-e do tenant A.
+      assert.equal(herancaB.status, 200);
+      assert.deepEqual(herancaB.body.data.campos, {});
+      assert.deepEqual(herancaB.body.data.herdados, []);
+      const sugestao = await request(app)
+        .get(`/api/fiscal/cte/${cteId}/sugestao-contrato`)
+        .set(a.authHeader);
+      assert.equal(sugestao.status, 200, sugestao.body?.error);
+      assert.equal(sugestao.body.data.codigo_municipio_destino, "3304557");
+      assert.equal(sugestao.body.data.cpf_cnpj_destinatario, "11222333000181");
+      const sugestaoB = await request(app)
+        .get(`/api/fiscal/cte/${cteId}/sugestao-contrato`)
+        .set(b.authHeader);
+      assert.equal(sugestaoB.status, 404);
+
       const draftRej = await request(app)
         .post("/api/fiscal/cte")
         .set(a.authHeader)

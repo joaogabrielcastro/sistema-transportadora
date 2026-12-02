@@ -53,19 +53,6 @@ function Campo({ label, children }) {
   );
 }
 
-function Pessoa({ label, pessoa, em }) {
-  if (!pessoa && !em) return null;
-  return (
-    <li className="flex items-start justify-between gap-3 py-2 text-sm">
-      <span className="text-text-secondary">{label}</span>
-      <span className="text-right">
-        <span className="font-medium text-text-primary">{pessoa?.nome || "—"}</span>
-        {em ? <span className="block text-xs text-text-secondary">{fmtDataHora(em)}</span> : null}
-      </span>
-    </li>
-  );
-}
-
 export default function ViagemDetail() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -76,6 +63,7 @@ export default function ViagemDetail() {
   const iniciar = useViagemMutation();
   const [modal, setModal] = useState(null); // encerrar | editar | cancelar | despesa | excluir
   const [despesaSel, setDespesaSel] = useState(null);
+  const [historicoTodo, setHistoricoTodo] = useState(false);
   const close = () => {
     setModal(null);
     setDespesaSel(null);
@@ -184,6 +172,15 @@ export default function ViagemDetail() {
           <>
             <span className="font-mono font-semibold text-text-primary">{v.caminhao?.placa}</span>
             {v.motorista?.nome ? ` · ${v.motorista.nome}` : ""} · saída {fmtDataHora(v.saida_em)}
+            <span className="block text-xs">
+              {[
+                v.iniciado_por?.nome && `Iniciada por ${v.iniciado_por.nome}`,
+                v.encerrado_por?.nome && `encerrada por ${v.encerrado_por.nome}`,
+                v.cancelado_por?.nome && `cancelada por ${v.cancelado_por.nome}`,
+              ]
+                .filter(Boolean)
+                .join(" · ") || (v.criado_por?.nome ? `Criada por ${v.criado_por.nome}` : "")}
+            </span>
           </>
         }
         actions={actions}
@@ -317,23 +314,26 @@ export default function ViagemDetail() {
             </Card>
           ) : null}
 
-          <Card title="Responsáveis">
-            <ul className="divide-y divide-border">
-              <Pessoa label="Criou" pessoa={v.criado_por} em={v.criado_em} />
-              <Pessoa label="Iniciou" pessoa={v.iniciado_por} em={v.iniciado_em} />
-              <Pessoa label="Encerrou" pessoa={v.encerrado_por} em={v.encerrado_em} />
-              <Pessoa label="Cancelou" pessoa={v.cancelado_por} em={v.cancelado_em} />
-            </ul>
-          </Card>
 
-          <Card title="Histórico" subtitle="Toda alteração fica registrada" noPadding>
+          <Card
+            title="Histórico"
+            subtitle="Quem fez o quê, e quando"
+            noPadding
+            action={
+              (historico.data || []).length > 3 ? (
+                <button type="button" className="text-xs font-semibold text-secondary-dark hover:underline" onClick={() => setHistoricoTodo((x) => !x)}>
+                  {historicoTodo ? "Mostrar menos" : `Ver todas (${historico.data.length})`}
+                </button>
+              ) : null
+            }
+          >
             {historico.isLoading ? (
               <div className="p-4"><CardSkeleton lines={4} /></div>
             ) : historico.isError ? (
               <div className="p-4"><Alert type="error" message="Não foi possível carregar o histórico." /></div>
             ) : (
               <ol className="relative space-y-0 px-4 py-3 sm:px-5">
-                {(historico.data || []).map((h) => {
+                {(historicoTodo ? historico.data || [] : (historico.data || []).slice(0, 3)).map((h) => {
                   const linhas = historicoLinhas(h.alteracoes);
                   return (
                     <li key={h.id} className="relative border-l border-border pb-4 pl-4 last:pb-0">

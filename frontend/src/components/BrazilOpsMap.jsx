@@ -450,9 +450,9 @@ function drawCometArc(ctx, pts, _groundPts, headT, featured, arrival = 0) {
  * mapWaves: [{ x, y, age, life, maxR, band }]
  */
 function applyArrivalMapWaves(dots, mapWaves) {
-  if (!mapWaves?.length || !dots?.length) {
-    return dots.map((d) => ({ ...d, wave: 0 }));
-  }
+  // Devolve SÓ os pontos atingidos pela onda (antes: um objeto novo para cada
+  // um dos ~5.800 pontos a cada quadro — pesava em PC sem placa de vídeo).
+  if (!mapWaves?.length || !dots?.length) return [];
 
   const fronts = [];
   for (const w of mapWaves) {
@@ -467,9 +467,10 @@ function applyArrivalMapWaves(dots, mapWaves) {
       strength: w.strength ?? 1,
     });
   }
-  if (!fronts.length) return dots.map((d) => ({ ...d, wave: 0 }));
+  if (!fronts.length) return [];
 
-  return dots.map((d) => {
+  const out = [];
+  for (const d of dots) {
     let wave = 0;
     for (const f of fronts) {
       const dx = d.x - f.x;
@@ -480,8 +481,60 @@ function applyArrivalMapWaves(dots, mapWaves) {
       const local = (1 - gap / f.band) * f.fade * f.strength;
       if (local > wave) wave = local;
     }
-    return { ...d, wave };
-  });
+    if (wave > 0.02) out.push({ d, wave });
+  }
+  return out;
+}
+
+/** Canvas fora da tela, no tamanho do mapa, pintado uma vez por `paint`. */
+function buildStaticLayer(w, h, paint) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const layer = document.createElement("canvas");
+  layer.width = Math.max(1, Math.floor(w * dpr));
+  layer.height = Math.max(1, Math.floor(h * dpr));
+  const lctx = layer.getContext("2d");
+  lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint(lctx);
+  return layer;
+}
+
+/** Fundo, sombra sob o Brasil e degradê de calor (estáticos por tamanho). */
+function drawStaticBackground(c, w, h, hub, mapBounds) {
+  c.fillStyle = TOKENS.bg;
+  c.fillRect(0, 0, w, h);
+
+  // sombra suave sob o Brasil (mapa “pousado” na mesa)
+  if (mapBounds) {
+    const mx = (mapBounds.minX + mapBounds.maxX) / 2;
+    const my = mapBounds.maxY + 10;
+    const rw = (mapBounds.maxX - mapBounds.minX) * 0.4;
+    const rh = Math.max(16, (mapBounds.maxY - mapBounds.minY) * 0.07);
+    c.save();
+    c.translate(mx, my);
+    c.scale(1, rh / Math.max(rw, 1));
+    const shade = c.createRadialGradient(0, 0, 0, 0, 0, rw);
+    shade.addColorStop(0, "rgba(15, 23, 42, 0.08)");
+    shade.addColorStop(1, "rgba(15, 23, 42, 0)");
+    c.fillStyle = shade;
+    c.beginPath();
+    c.arc(0, 0, rw, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+
+  const wash = c.createRadialGradient(
+    hub.x,
+    hub.y,
+    6,
+    hub.x,
+    hub.y,
+    Math.min(w, h) * 0.55,
+  );
+  wash.addColorStop(0, `rgba(${TOKENS.heat}, 0.5)`);
+  wash.addColorStop(0.35, `rgba(${TOKENS.heat}, 0.2)`);
+  wash.addColorStop(1, `rgba(${TOKENS.heat}, 0)`);
+  c.fillStyle = wash;
+  c.fillRect(0, 0, w, h);
 }
 
 /** Feixe vertical fino nos nós (como no vídeo). */
@@ -613,7 +666,7 @@ export default function BrazilOpsMap({ className = "" }) {
     const resize = () => {
       const parent = canvas.parentElement;
       if (!parent) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const { width, height } = parent.getBoundingClientRect();
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
@@ -627,10 +680,28 @@ export default function BrazilOpsMap({ className = "" }) {
     const ro = new ResizeObserver(resize);
     if (canvas.parentElement) ro.observe(canvas.parentElement);
 
+    // Até 24 quadros/s e nada enquanto o mapa estiver fora da tela: em monitor
+    // de 144 Hz ou PC sem placa de vídeo o loop livre travava a página.
+    const FRAME_MS = 1000 / 24;
+    let lastDrawn = 0;
+    let visivel = true;
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver((entries) => {
+            visivel = entries.some((e) => e.isIntersecting);
+          })
+        : null;
+    io?.observe(canvas);
+
     const draw = (ts) => {
       if (disposed) return;
+      if (!visivel || document.hidden || ts - lastDrawn < FRAME_MS) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      lastDrawn = ts;
       if (!last) last = ts;
-      const dt = Math.min(32, ts - last);
+      const dt = Math.min(48, ts - last);
       last = ts;
 
       const w = canvas.clientWidth;
@@ -660,42 +731,21 @@ export default function BrazilOpsMap({ className = "" }) {
       if (!geoCache || geoCache.key !== `${w}x${h}`) rebuildGeo(w, h);
       const { hub, dots, ptsCache, arcs, mapBounds, mapDiag } = geoCache;
 
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = TOKENS.bg;
-      ctx.fillRect(0, 0, w, h);
-
-      // sombra suave sob o Brasil (mapa “pousado” na mesa)
-      if (mapBounds) {
-        const mx = (mapBounds.minX + mapBounds.maxX) / 2;
-        const my = mapBounds.maxY + 10;
-        const rw = (mapBounds.maxX - mapBounds.minX) * 0.4;
-        const rh = Math.max(16, (mapBounds.maxY - mapBounds.minY) * 0.07);
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.scale(1, rh / Math.max(rw, 1));
-        const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, rw);
-        shade.addColorStop(0, "rgba(15, 23, 42, 0.08)");
-        shade.addColorStop(1, "rgba(15, 23, 42, 0)");
-        ctx.fillStyle = shade;
-        ctx.beginPath();
-        ctx.arc(0, 0, rw, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+      // Fundo, sombra, degradê e pontos não mudam entre quadros: vêm prontos
+      // da camada fixa (refeita só quando o tamanho muda).
+      if (!geoCache.dotsLayer) {
+        geoCache.dotsLayer = buildStaticLayer(w, h, (lctx) => {
+          drawStaticBackground(lctx, w, h, hub, mapBounds);
+          for (const d of dots) {
+            lctx.beginPath();
+            lctx.fillStyle = `rgba(${TOKENS.dot}, ${d.alpha})`;
+            lctx.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
+            lctx.fill();
+          }
+        });
       }
-
-      const wash = ctx.createRadialGradient(
-        hub.x,
-        hub.y,
-        6,
-        hub.x,
-        hub.y,
-        Math.min(w, h) * 0.55,
-      );
-      wash.addColorStop(0, `rgba(${TOKENS.heat}, 0.5)`);
-      wash.addColorStop(0.35, `rgba(${TOKENS.heat}, 0.2)`);
-      wash.addColorStop(1, `rgba(${TOKENS.heat}, 0)`);
-      ctx.fillStyle = wash;
-      ctx.fillRect(0, 0, w, h);
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(geoCache.dotsLayer, 0, 0, w, h);
 
       const liveBg = [
         (feat + 2) % ROUTES.length,
@@ -771,12 +821,10 @@ export default function BrazilOpsMap({ className = "" }) {
         .map((w) => ({ ...w, age: ts - w.born }))
         .filter((w) => w.age < w.life);
 
-      // pontos do mapa + ondas grandes (só após chegada)
-      const waved = reducedMotion
-        ? dots
-        : applyArrivalMapWaves(dots, mapWaves);
-      for (const d of waved) {
-        const wAmt = d.wave || 0;
+      // pontos do mapa: camada fixa pintada uma vez por tamanho + só os
+      // pontos atingidos pela onda por cima (antes: ~5.800 arcos por quadro).
+      const waved = reducedMotion ? [] : applyArrivalMapWaves(dots, mapWaves);
+      for (const { d, wave: wAmt } of waved) {
         const alpha = Math.min(1, d.alpha + wAmt * 0.6);
         const radius = d.radius + wAmt * 1.8;
         ctx.beginPath();
@@ -933,6 +981,7 @@ export default function BrazilOpsMap({ className = "" }) {
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      io?.disconnect();
     };
   }, [reducedMotion]);
 

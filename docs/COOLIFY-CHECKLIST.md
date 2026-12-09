@@ -152,6 +152,26 @@ npm run db:migrate
 
 ---
 
+## Telemetria com rastreador emprestado (Stripe)
+
+O cliente contrata na tela **Assinatura**: escolhe quantos caminhões e paga no Stripe.
+A telemetria liga sozinha quando o pagamento é aprovado e desliga se a assinatura for cancelada.
+
+1. No Stripe, em **Produtos**, crie o produto "Telemetria ATrack" com dois preços:
+   - **Mensal, recorrente:** R$ 150,00 por mês (por unidade = por caminhão).
+   - **Adesão, pagamento único:** R$ 500,00 (por unidade = por caminhão).
+2. Na API do Coolify, adicione as variáveis com os IDs dos preços (`price_...`):
+   - `STRIPE_PRICE_TELEMETRIA_MENSAL`
+   - `STRIPE_PRICE_TELEMETRIA_ADESAO`
+   - `BILLING_NOTIFY_EMAIL`: seu e-mail, para receber o aviso de cada contratação ou cancelamento (precisa do SMTP configurado).
+3. O webhook do Stripe já existente atende a telemetria; não precisa de outro endpoint.
+4. Se mudar os valores no Stripe, mude também `TELEMETRY_COMODATO` em `frontend/src/commercial.js`
+   e `backend/src/utils/telemetryOffer.js`, que mostram a oferta nas telas.
+
+O contrato mínimo de 12 meses e a devolução do rastreador valem pelo contrato assinado com o cliente:
+o Stripe não impede o cancelamento antes do prazo. Quando isso acontece, o aviso por e-mail diz que
+foi antes do fim da fidelidade.
+
 ## Ordem recomendada de deploy
 
 1. **API** — health OK.

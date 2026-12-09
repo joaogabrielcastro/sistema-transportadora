@@ -181,7 +181,7 @@ function faqs(trialDays) {
     },
     {
       q: "A telemetria está inclusa no plano?",
-      a: "Não. Telemetria é um add-on: mapa em tempo real, dispositivos, geocercas e alertas. Referência: a partir de R$ 39/veículo/mês, ou pacotes Basic (até 10 dispositivos, R$ 149/mês) e Advanced (até 50, R$ 449/mês). Chip e instalação do rastreador ficam fora da mensalidade.",
+      a: "Não. A telemetria é contratada à parte, junto com qualquer plano. O rastreador é emprestado: R$ 500 de adesão e R$ 150 por mês por caminhão, com contrato mínimo de 12 meses. Se cancelar, o rastreador é devolvido.",
     },
     {
       q: "Como funciona a contratação?",

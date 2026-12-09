@@ -1,10 +1,7 @@
 import React from "react";
 import PropTypes from "prop-types";
 import SalesContactButton from "./SalesContactButton.jsx";
-import {
-  SALES_CONTACT_ENABLED,
-  TELEMETRY_ADDON,
-} from "../../commercial.js";
+import { SALES_CONTACT_ENABLED, TELEMETRY_COMODATO, TELEMETRY_TERMS } from "../../commercial.js";
 import { formatPlanPrice } from "../../utils/billing.js";
 
 const HIGHLIGHTS = [
@@ -15,10 +12,13 @@ const HIGHLIGHTS = [
   "Contrata junto a qualquer plano: Starter, Fiscal ou Completo",
 ];
 
+const T = TELEMETRY_COMODATO;
+
 /**
- * Bloco comercial do módulo Telemetria (add-on, fora dos LIDs públicos).
+ * Oferta da telemetria com rastreador emprestado (comodato).
+ * `action` substitui o quadro "Como contratar" (ex.: contratação na Assinatura).
  */
-export default function TelemetryAddonBlock({ className = "" }) {
+export default function TelemetryAddonBlock({ className = "", action = null }) {
   return (
     <section
       className={`rounded-2xl border border-secondary/25 bg-gradient-to-br from-slate-50 via-white to-cyan-50/40 p-6 sm:p-8 ${className}`}
@@ -33,12 +33,12 @@ export default function TelemetryAddonBlock({ className = "" }) {
             id="telemetry-addon-title"
             className="mt-2 text-2xl font-bold tracking-tight text-primary-dark"
           >
-            Telemetria e rastreamento
+            Telemetria com rastreador incluso
           </h2>
           <p className="mt-3 text-sm leading-6 text-text-secondary sm:text-base">
-            Não entra nos planos Starter, Fiscal ou Completo. É um add-on da
-            assinatura: você escolhe o plano de gestão da frota e, quando
-            precisar, libera o monitoramento em tempo real.
+            Você não compra o aparelho: nós emprestamos o rastreador e você paga
+            uma mensalidade por caminhão. Funciona junto com o plano de gestão da
+            frota, no mesmo sistema.
           </p>
           <ul className="mt-5 space-y-2.5 text-sm text-text-secondary">
             {HIGHLIGHTS.map((item) => (
@@ -55,50 +55,50 @@ export default function TelemetryAddonBlock({ className = "" }) {
           </ul>
 
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            {TELEMETRY_ADDON.tiers.map((tier) => (
-              <article
-                key={tier.id}
-                className="rounded-xl border border-border bg-white p-4 shadow-card"
-              >
-                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">
-                  {tier.name}
-                </p>
-                <p className="mt-1 text-2xl font-bold tracking-tight text-primary">
-                  {formatPlanPrice(tier.priceMonthlyBrl)}
-                  <span className="ml-1 text-sm font-medium text-text-light">
-                    /mês
-                  </span>
-                </p>
-                <p className="mt-1 text-sm text-text-secondary">
-                  Até {tier.seatLimit} dispositivos · {tier.tagline}
-                </p>
-              </article>
-            ))}
+            <article className="rounded-xl border border-border bg-white p-4 shadow-card">
+              <p className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                Mensalidade
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-primary">
+                {formatPlanPrice(T.mensalPorCaminhaoBrl)}
+                <span className="ml-1 text-sm font-medium text-text-light">/mês por caminhão</span>
+              </p>
+              <p className="mt-1 text-sm text-text-secondary">Rastreador e sistema inclusos</p>
+            </article>
+            <article className="rounded-xl border border-border bg-white p-4 shadow-card">
+              <p className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                Adesão
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-primary">
+                {formatPlanPrice(T.adesaoPorCaminhaoBrl)}
+                <span className="ml-1 text-sm font-medium text-text-light">por caminhão</span>
+              </p>
+              <p className="mt-1 text-sm text-text-secondary">Paga uma vez, na contratação</p>
+            </article>
           </div>
         </div>
 
-        <div className="shrink-0 rounded-xl border border-border bg-white p-5 shadow-card lg:w-64">
-          <p className="text-xs font-semibold uppercase tracking-wide text-text-light">
-            Como contratar
-          </p>
-          <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Mensalidade do software conforme a faixa. Chip, instalação do
-            rastreador e homologação ficam fora — sob orçamento.
-          </p>
-          <p className="mt-3 text-sm font-medium text-text-primary">
-            A partir de{" "}
-            {formatPlanPrice(TELEMETRY_ADDON.fromPerVehicleBrl)}
-            /veículo
-          </p>
-          {SALES_CONTACT_ENABLED ? (
-            <div className="mt-4">
-              <SalesContactButton
-                location="telemetry_addon"
-                variant="secondary"
-                className="w-full"
-              />
-            </div>
-          ) : null}
+        <div className="shrink-0 rounded-xl border border-border bg-white p-5 shadow-card lg:w-72">
+          {action || (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-light">
+                Como funciona
+              </p>
+              <ul className="mt-2 space-y-1.5 text-sm leading-6 text-text-secondary">
+                {TELEMETRY_TERMS.map((t) => (
+                  <li key={t}>• {t}</li>
+                ))}
+              </ul>
+              <p className="mt-3 text-sm text-text-secondary">
+                Assinantes contratam pela tela de Assinatura do sistema.
+              </p>
+              {SALES_CONTACT_ENABLED ? (
+                <div className="mt-4">
+                  <SalesContactButton location="telemetry_addon" variant="secondary" className="w-full" />
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
       </div>
     </section>
@@ -107,4 +107,5 @@ export default function TelemetryAddonBlock({ className = "" }) {
 
 TelemetryAddonBlock.propTypes = {
   className: PropTypes.string,
+  action: PropTypes.node,
 };

@@ -221,7 +221,7 @@ export async function upsertAlertRule(tenantId, body) {
 
 export async function getSubscription(tenantId) {
   const sub = await prisma.telemetry_subscriptions.findFirst({
-    where: { tenant_id: Number(tenantId), status: "active" },
+    where: { tenant_id: Number(tenantId), status: { in: ["active", "past_due"] } },
     orderBy: { id: "desc" },
   });
   const activeDevices = await prisma.telemetry_devices.count({
@@ -244,8 +244,24 @@ export async function getSubscription(tenantId) {
 export async function upsertSubscription(tenantId, body) {
   const plan = String(body.plan || "basic").slice(0, 32);
   const seatLimit = Number(body.seat_limit ?? 0);
+  // Contrato pago pelo Stripe: quantidade e preço vêm da assinatura, não da tela.
+  const stripeManaged = await prisma.telemetry_subscriptions.findFirst({
+    where: {
+      tenant_id: Number(tenantId),
+      stripe_subscription_id: { not: null },
+      status: { in: ["active", "past_due", "pending"] },
+    },
+  });
+  if (stripeManaged) {
+    const err = new Error(
+      "O contrato de telemetria é gerenciado pela assinatura. Para mudar a quantidade de caminhões, fale com o suporte.",
+    );
+    err.statusCode = 409;
+    err.code = "TELEMETRY_STRIPE_MANAGED";
+    throw err;
+  }
   const existing = await prisma.telemetry_subscriptions.findFirst({
-    where: { tenant_id: Number(tenantId), status: "active" },
+    where: { tenant_id: Number(tenantId), status: "active", stripe_subscription_id: null },
   });
   if (existing) {
     return prisma.telemetry_subscriptions.update({

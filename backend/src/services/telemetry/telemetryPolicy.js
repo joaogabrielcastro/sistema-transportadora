@@ -92,7 +92,7 @@ export function assertDeviceCredentialAllowed(raw) {
  */
 export async function assertSeatAvailable(tenantId) {
   const sub = await prisma.telemetry_subscriptions.findFirst({
-    where: { tenant_id: Number(tenantId), status: "active" },
+    where: { tenant_id: Number(tenantId), status: { in: ["active", "past_due"] } },
     orderBy: { id: "desc" },
   });
   if (!sub || !sub.seat_limit || sub.seat_limit <= 0) return { ok: true, sub };

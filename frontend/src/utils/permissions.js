@@ -38,6 +38,7 @@ export const PERMISSIONS = Object.freeze({
   VIAGENS_START: "viagens.start",
   VIAGENS_FINISH: "viagens.finish",
   VIAGENS_EDIT: "viagens.edit",
+  VIAGENS_DELETE: "viagens.delete",
   VIAGENS_DESPESAS_READ: "viagens.despesas.read",
   VIAGENS_DESPESAS_CREATE: "viagens.despesas.create",
   VIAGENS_DESPESAS_EDIT: "viagens.despesas.edit",
@@ -60,6 +61,7 @@ export const PERMISSION_GROUPS = Object.freeze([
       { key: "viagens.start", label: "Iniciar viagens" },
       { key: "viagens.finish", label: "Encerrar viagens" },
       { key: "viagens.edit", label: "Editar e cancelar viagens" },
+      { key: "viagens.delete", label: "Excluir viagens (apaga também as despesas)" },
     ],
   },
   {

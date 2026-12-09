@@ -274,3 +274,92 @@ test("viagens: fluxo completo, permissões granulares, histórico e isolamento",
     await cleanupTenant(B.tid);
   }
 });
+
+test("viagens: carga, frete, lucro, relatório por cliente e exclusão", { skip }, async () => {
+  const stamp = Date.now().toString(36);
+  const A = await setupTenant(stamp, "f");
+  try {
+    const combustivel = await tipoGasto("Combustível");
+    const H = A.auth.authHeader;
+    const saida = new Date(Date.now() - 10 * 3600_000);
+
+    const criada = await request(app).post("/api/viagens").set(H).send({
+      caminhao_id: A.caminhao.id, motorista_id: A.motorista.id, saida_em: saida,
+      origem: "Cascavel - PR", destino: "Paranaguá - PR", km_inicial: 1000,
+      cliente_nome: "Cooperativa Agro", carga_descricao: "Soja a granel", carga_peso_kg: "32000", valor_frete: "8000",
+    });
+    assert.equal(criada.status, 201, criada.body?.error);
+    const v = criada.body.data;
+    assert.equal(v.cliente_nome, "Cooperativa Agro");
+    assert.equal(v.carga_descricao, "Soja a granel");
+    assert.equal(v.carga_peso_kg, 32000);
+    assert.equal(v.valor_frete, 8000);
+    assert.equal(v.lucro, 8000);
+
+    const despesa = await request(app).post(`/api/viagens/${v.id}/despesas`).set(H).send({
+      tipo_gasto_id: combustivel.id, descricao: "Diesel", valor: 2900, registrado_em: new Date(Date.now() - 8 * 3600_000),
+    });
+    assert.equal(despesa.status, 201, despesa.body?.error);
+
+    const fim = await request(app).post(`/api/viagens/${v.id}/encerrar`).set(H).send({
+      chegada_em: new Date(Date.now() - 3600_000), km_final: 1600,
+    });
+    assert.equal(fim.status, 200, fim.body?.error);
+    assert.equal(fim.body.data.lucro, 5100);
+    assert.equal(fim.body.data.margem_pct, 63.8);
+
+    // Busca por carga e por cliente; sugestões para o formulário.
+    const busca = await request(app).get("/api/viagens").query({ q: "soja" }).set(H);
+    assert.equal(busca.body.data.items.length, 1);
+    const porCliente = await request(app).get("/api/viagens").query({ cliente: "cooperativa" }).set(H);
+    assert.equal(porCliente.body.data.items.length, 1);
+    const sug = await request(app).get("/api/viagens/sugestoes").set(H);
+    assert.deepEqual(sug.body.data, { clientes: ["Cooperativa Agro"], cargas: ["Soja a granel"] });
+
+    // Painel e relatório somam frete e lucro.
+    const resumo = await request(app).get("/api/viagens/resumo").set(H);
+    assert.equal(resumo.body.data.receita_frete, 8000);
+    assert.equal(resumo.body.data.lucro, 5100);
+    const rel = await request(app).get("/api/viagens/relatorio").set(H);
+    assert.equal(rel.status, 200, rel.body?.error);
+    const cli = rel.body.data.por_cliente.find((r) => r.nome === "Cooperativa Agro");
+    assert.equal(cli.frete, 8000);
+    assert.equal(cli.lucro, 5100);
+    assert.equal(rel.body.data.por_caminhao[0].lucro, 5100);
+
+    // Editar frete de viagem finalizada pede motivo e entra no histórico.
+    const semMotivo = await request(app).patch(`/api/viagens/${v.id}`).set(H).send({ valor_frete: 9000 });
+    assert.equal(semMotivo.status, 400);
+    const editada = await request(app).patch(`/api/viagens/${v.id}`).set(H).send({ valor_frete: 9000, motivo: "Frete renegociado" });
+    assert.equal(editada.status, 200, editada.body?.error);
+    assert.equal(editada.body.data.lucro, 6100);
+
+    // Sem viagens.financeiro: não vê nem informa frete.
+    const operador = await userWith(A.auth, stamp, "fop", "operator", [
+      "viagens.read", "viagens.create", "viagens.start", "viagens.finish", "viagens.edit", "viagens.despesas.read",
+    ]);
+    const visto = await request(app).get(`/api/viagens/${v.id}`).set(operador.authHeader);
+    assert.equal(visto.body.data.valor_frete, null);
+    assert.equal(visto.body.data.lucro, null);
+    assert.equal(visto.body.data.carga_descricao, "Soja a granel", "carga continua visível");
+    const tentaFrete = await request(app).patch(`/api/viagens/${v.id}`).set(operador.authHeader).send({ valor_frete: 1, motivo: "teste" });
+    assert.equal(tentaFrete.status, 403);
+
+    // Exclusão: operador não pode por padrão; admin exclui viagem e despesas.
+    const negado = await request(app).delete(`/api/viagens/${v.id}`).set(operador.authHeader).send({ motivo: "teste" });
+    assert.equal(negado.status, 403);
+    const semMotivoDel = await request(app).delete(`/api/viagens/${v.id}`).set(H).send({});
+    assert.equal(semMotivoDel.status, 400);
+    const del = await request(app).delete(`/api/viagens/${v.id}`).set(H).send({ motivo: "Lançada por engano" });
+    assert.equal(del.status, 200, del.body?.error);
+    assert.equal(del.body.data.despesas_excluidas, 1);
+    assert.equal(await prisma.viagens.count({ where: { id: v.id } }), 0);
+    assert.equal(await prisma.gastos.count({ where: { viagem_id: v.id } }), 0);
+    const log = await prisma.audit_logs.findFirst({ where: { tenant_id: A.tid, entity: "viagem", entity_id: String(v.id) } });
+    assert.equal(log?.summary?.motivo, "Lançada por engano");
+    const sumiu = await request(app).get(`/api/viagens/${v.id}`).set(H);
+    assert.equal(sumiu.status, 404);
+  } finally {
+    await cleanupTenant(A.tid);
+  }
+});

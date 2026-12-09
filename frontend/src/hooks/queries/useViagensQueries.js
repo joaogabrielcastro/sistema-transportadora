@@ -53,6 +53,16 @@ export function useViagemHistoricoQuery(id, options = {}) {
   });
 }
 
+/** Clientes e cargas já usados nas viagens, para sugerir no formulário. */
+export function useViagemSugestoesQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.viagens.sugestoes,
+    enabled,
+    staleTime: 60_000,
+    queryFn: async () => extractApiData(await apiFetch({ method: "GET", url: "/viagens/sugestoes" })),
+  });
+}
+
 /** Mutação genérica do módulo: invalida listas, painel e a viagem. */
 export function useViagemMutation() {
   const qc = useQueryClient();

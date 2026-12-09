@@ -5,6 +5,7 @@ import prisma from "../../lib/prisma.js";
 import { logger } from "../../utils/logger.js";
 import { PERMISSIONS } from "../../utils/permissions.js";
 import { syncKmFromRegistro } from "../KmCaminhaoService.js";
+import { AuditService } from "../AuditService.js";
 import { ObjectStorage } from "../ObjectStorage.js";
 import {
   VIAGENS_ROOT,
@@ -62,6 +63,10 @@ const EDITABLE_FIELDS = [
   "observacoes",
   "observacoes_encerramento",
   "ocorrencias",
+  "cliente_nome",
+  "carga_descricao",
+  "carga_peso_kg",
+  "valor_frete",
 ];
 
 const DESPESA_FIELDS = [
@@ -98,6 +103,9 @@ function presentViagem(v, totals, vis) {
       : null,
     origem: v.origem,
     destino: v.destino,
+    cliente_nome: v.cliente_nome ?? null,
+    carga_descricao: v.carga_descricao ?? null,
+    carga_peso_kg: num(v.carga_peso_kg),
     saida_em: v.saida_em,
     chegada_em: v.chegada_em,
     km_inicial: v.km_inicial,
@@ -121,6 +129,9 @@ function presentViagem(v, totals, vis) {
     qtd_despesas: vis.despesas ? t.qtd : null,
     total_despesas: vis.financeiro ? ind.total_despesas : null,
     custo_por_km: vis.financeiro ? ind.custo_por_km : null,
+    valor_frete: vis.financeiro ? ind.valor_frete : null,
+    lucro: vis.financeiro ? ind.lucro : null,
+    margem_pct: vis.financeiro ? ind.margem_pct : null,
     financeiro_visivel: vis.financeiro,
   };
 }
@@ -298,6 +309,7 @@ export class ViagemService {
     }
     if (q.origem) where.origem = { contains: q.origem, mode: "insensitive" };
     if (q.destino) where.destino = { contains: q.destino, mode: "insensitive" };
+    if (q.cliente) where.cliente_nome = { contains: q.cliente, mode: "insensitive" };
     if (q.com_ocorrencias) where.AND = [{ ocorrencias: { not: null } }, { NOT: { ocorrencias: "" } }];
     if (q.q) {
       const n = Number(q.q);
@@ -306,6 +318,8 @@ export class ViagemService {
         { destino: { contains: q.q, mode: "insensitive" } },
         { caminhoes: { placa: { contains: q.q.replace(/[^a-z0-9]/gi, ""), mode: "insensitive" } } },
         { motorista_nome: { contains: q.q, mode: "insensitive" } },
+        { cliente_nome: { contains: q.q, mode: "insensitive" } },
+        { carga_descricao: { contains: q.q, mode: "insensitive" } },
         ...(Number.isInteger(n) && n > 0 ? [{ numero: n }] : []),
       ];
     }
@@ -351,6 +365,7 @@ export class ViagemService {
 
   static async create(tenantId, actor, body) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_CREATE);
+    assertFretePermitido(actor, body);
     if (body.iniciar) {
       assertPermission(actor.permissions, PERMISSIONS.VIAGENS_START, "Sem permissão para iniciar viagens. Salve como planejada.");
       assertNotFuture(body.saida_em, "A saída de uma viagem em andamento");
@@ -379,6 +394,10 @@ export class ViagemService {
             saida_em: body.saida_em,
             km_inicial: body.km_inicial,
             observacoes: body.observacoes ?? null,
+            cliente_nome: body.cliente_nome ?? null,
+            carga_descricao: body.carga_descricao ?? null,
+            carga_peso_kg: body.carga_peso_kg ?? null,
+            valor_frete: body.valor_frete ?? null,
             criado_por: uid,
             iniciado_por: body.iniciar ? uid : null,
             iniciado_em: body.iniciar ? now : null,
@@ -393,6 +412,10 @@ export class ViagemService {
             saida_em: v.saida_em.toISOString(),
             km_inicial: v.km_inicial,
             status: v.status,
+            ...(v.cliente_nome ? { cliente_nome: v.cliente_nome } : {}),
+            ...(v.carga_descricao ? { carga_descricao: v.carga_descricao } : {}),
+            ...(v.carga_peso_kg != null ? { carga_peso_kg: Number(v.carga_peso_kg) } : {}),
+            ...(v.valor_frete != null ? { valor_frete: Number(v.valor_frete) } : {}),
           },
         });
         if (body.iniciar) await historico(tx, tenantId, v.id, actor, "iniciada");
@@ -466,6 +489,7 @@ export class ViagemService {
           duracao_min: ind.duracao_min,
           total_despesas: ind.total_despesas,
           custo_por_km: ind.custo_por_km,
+          ...(ind.valor_frete != null ? { valor_frete: ind.valor_frete, lucro: ind.lucro, margem_pct: ind.margem_pct } : {}),
           ocorrencias: body.ocorrencias ?? null,
         },
       });
@@ -478,6 +502,7 @@ export class ViagemService {
     const v = await loadViagem(prisma, tenantId, id);
     if (v.status === "cancelada") throw httpError("Viagem cancelada não pode ser alterada.", 409, "VIAGEM_STATUS");
     const { motivo, ...changes } = body;
+    assertFretePermitido(actor, changes);
 
     if (changes.caminhao_id != null && changes.caminhao_id !== v.caminhao_id && v.status !== "planejada") {
       throw httpError("O caminhão só pode ser trocado enquanto a viagem está planejada.", 409, "VIAGEM_TROCA_CAMINHAO");
@@ -541,6 +566,82 @@ export class ViagemService {
       await historico(tx, tenantId, v.id, actor, "cancelada", { motivo, alteracoes: { status: { de: v.status, para: "cancelada" } } });
     });
     return this.get(tenantId, actor, v.id);
+  }
+
+  /**
+   * Apaga a viagem com as despesas e o histórico dela. As despesas também
+   * saem de Manutenção e gastos (são o mesmo registro). O retrato da viagem
+   * fica no log de auditoria; os arquivos de comprovante não são apagados.
+   */
+  static async remove(tenantId, actor, id, { motivo }) {
+    assertPermission(actor.permissions, PERMISSIONS.VIAGENS_DELETE, "Sem permissão para excluir viagens.");
+    const v = await loadViagem(prisma, tenantId, id);
+    const tid = Number(tenantId);
+    const resumo = await prisma.gastos.aggregate({
+      where: { tenant_id: tid, viagem_id: v.id },
+      _sum: { valor: true },
+      _count: { _all: true },
+    });
+    await prisma.$transaction(async (tx) => {
+      await tx.gastos.deleteMany({ where: { tenant_id: tid, viagem_id: v.id } });
+      await tx.viagem_historico.deleteMany({ where: { tenant_id: tid, viagem_id: v.id } });
+      const r = await tx.viagens.deleteMany({ where: { id: v.id, tenant_id: tid } });
+      if (r.count === 0) throw httpError("Viagem não encontrada", 404, "VIAGEM_NAO_ENCONTRADA");
+    });
+    const despesas = resumo._count._all;
+    const total = Math.round(Number(resumo._sum.valor || 0) * 100) / 100;
+    await AuditService.record({
+      tenantId: tid,
+      userId: actorId(actor),
+      userEmail: actor?.email,
+      action: "DELETE",
+      method: "DELETE",
+      path: `/viagens/${v.id}`,
+      entity: "viagem",
+      entityId: v.id,
+      summary: {
+        numero: v.numero,
+        placa: v.caminhoes?.placa ?? null,
+        motorista: v.motoristas?.nome ?? v.motorista_nome ?? null,
+        origem: v.origem,
+        destino: v.destino,
+        status: v.status,
+        saida_em: v.saida_em,
+        cliente_nome: v.cliente_nome ?? null,
+        carga_descricao: v.carga_descricao ?? null,
+        valor_frete: v.valor_frete != null ? Number(v.valor_frete) : null,
+        despesas_excluidas: despesas,
+        total_despesas_excluidas: total,
+        motivo,
+      },
+    });
+    logger.info("Viagem excluída", { tenantId: tid, viagemId: v.id, numero: v.numero, despesas, by: actorId(actor) });
+    return { deleted: true, numero: v.numero, despesas_excluidas: despesas };
+  }
+
+  /** Clientes e cargas já usados, para sugerir no formulário (mais recentes primeiro). */
+  static async sugestoes(tenantId) {
+    const tid = Number(tenantId);
+    const [clientes, cargas] = await Promise.all([
+      prisma.viagens.groupBy({
+        by: ["cliente_nome"],
+        where: { tenant_id: tid, cliente_nome: { not: null } },
+        _max: { saida_em: true },
+        orderBy: { _max: { saida_em: "desc" } },
+        take: 50,
+      }),
+      prisma.viagens.groupBy({
+        by: ["carga_descricao"],
+        where: { tenant_id: tid, carga_descricao: { not: null } },
+        _max: { saida_em: true },
+        orderBy: { _max: { saida_em: "desc" } },
+        take: 50,
+      }),
+    ]);
+    return {
+      clientes: clientes.map((r) => r.cliente_nome).filter(Boolean),
+      cargas: cargas.map((r) => r.carga_descricao).filter(Boolean),
+    };
   }
 
   static async historico(tenantId, actor, id) {
@@ -693,7 +794,7 @@ export class ViagemService {
       }),
       prisma.viagens.findMany({
         where: { ...scope, status: "finalizada", chegada_em: { gte: de, lte: ate } },
-        select: { id: true, km_inicial: true, km_final: true, ocorrencias: true, saida_em: true, chegada_em: true },
+        select: { id: true, km_inicial: true, km_final: true, ocorrencias: true, saida_em: true, chegada_em: true, valor_frete: true },
         take: 10_000,
       }),
       prisma.viagens.count({ where: { ...scope, status: "planejada" } }),
@@ -730,6 +831,10 @@ export class ViagemService {
       financeiro_visivel: vis.financeiro,
       total_despesas: null,
       custo_por_km: null,
+      receita_frete: null,
+      lucro: null,
+      margem_pct: null,
+      viagens_com_frete: null,
     };
     if (vis.financeiro) {
       // Despesas lançadas no período (todas as viagens) e custo/km das finalizadas.
@@ -745,6 +850,17 @@ export class ViagemService {
       out.total_despesas = Math.round(Number(noPeriodo._sum.valor || 0) * 100) / 100;
       const custoFinalizadas = Number(dasFinalizadas._sum.valor || 0);
       out.custo_por_km = kmPercorrido > 0 ? Math.round((custoFinalizadas / kmPercorrido) * 1000) / 1000 : null;
+      // Lucro do período: só viagens finalizadas com frete informado.
+      const comFrete = finalizadas.filter((v) => v.valor_frete != null);
+      out.viagens_com_frete = comFrete.length;
+      if (comFrete.length) {
+        const fin = await despesaTotals(prisma, comFrete.map((v) => v.id));
+        const receita = comFrete.reduce((acc, v) => acc + Number(v.valor_frete), 0);
+        const custo = comFrete.reduce((acc, v) => acc + (fin.get(v.id)?.total || 0), 0);
+        out.receita_frete = Math.round(receita * 100) / 100;
+        out.lucro = Math.round((receita - custo) * 100) / 100;
+        out.margem_pct = receita > 0 ? Math.round(((receita - custo) / receita) * 1000) / 10 : null;
+      }
     }
     return out;
   }
@@ -774,6 +890,8 @@ export class ViagemService {
         saida_em: true,
         chegada_em: true,
         ocorrencias: true,
+        cliente_nome: true,
+        valor_frete: true,
         caminhoes: { select: { placa: true } },
         motoristas: { select: { nome: true } },
       },
@@ -784,21 +902,46 @@ export class ViagemService {
       const m = new Map();
       for (const v of viagens) {
         const k = keyFn(v);
-        const row = m.get(k) || { id: k, nome: labelFn(v), viagens: 0, km: 0, horas: 0, ocorrencias: 0, total_despesas: 0 };
+        const row = m.get(k) || {
+          id: k,
+          nome: labelFn(v),
+          viagens: 0,
+          km: 0,
+          horas: 0,
+          ocorrencias: 0,
+          total_despesas: 0,
+          frete: 0,
+          despesas_com_frete: 0,
+          viagens_com_frete: 0,
+        };
         row.viagens += 1;
         row.km += Math.max(0, (v.km_final ?? v.km_inicial) - v.km_inicial);
         row.horas += Math.max(0, (new Date(v.chegada_em) - new Date(v.saida_em)) / 3_600_000);
         if (v.ocorrencias && v.ocorrencias.trim()) row.ocorrencias += 1;
-        row.total_despesas += totals.get(v.id)?.total || 0;
+        const desp = totals.get(v.id)?.total || 0;
+        row.total_despesas += desp;
+        if (v.valor_frete != null) {
+          row.frete += Number(v.valor_frete);
+          row.despesas_com_frete += desp;
+          row.viagens_com_frete += 1;
+        }
         m.set(k, row);
       }
       return [...m.values()]
-        .map((r) => ({
-          ...r,
-          horas: Math.round(r.horas * 10) / 10,
-          total_despesas: vis.financeiro ? Math.round(r.total_despesas * 100) / 100 : null,
-          custo_por_km: vis.financeiro && r.km > 0 ? Math.round((r.total_despesas / r.km) * 1000) / 1000 : null,
-        }))
+        .map(({ frete, despesas_com_frete: despFrete, viagens_com_frete: comFrete, ...r }) => {
+          const temFrete = vis.financeiro && comFrete > 0;
+          const lucro = temFrete ? Math.round((frete - despFrete) * 100) / 100 : null;
+          return {
+            ...r,
+            horas: Math.round(r.horas * 10) / 10,
+            total_despesas: vis.financeiro ? Math.round(r.total_despesas * 100) / 100 : null,
+            custo_por_km: vis.financeiro && r.km > 0 ? Math.round((r.total_despesas / r.km) * 1000) / 1000 : null,
+            viagens_com_frete: vis.financeiro ? comFrete : null,
+            frete: temFrete ? Math.round(frete * 100) / 100 : null,
+            lucro,
+            margem_pct: temFrete && frete > 0 ? Math.round((lucro / frete) * 1000) / 10 : null,
+          };
+        })
         .sort((a, b) => b.km - a.km);
     };
     const out = {
@@ -806,6 +949,10 @@ export class ViagemService {
       financeiro_visivel: vis.financeiro,
       por_caminhao: group((v) => v.caminhao_id, (v) => v.caminhoes?.placa ?? `#${v.caminhao_id}`),
       por_motorista: group((v) => v.motorista_id ?? `nome:${v.motorista_nome}`, (v) => v.motoristas?.nome ?? v.motorista_nome ?? "—"),
+      por_cliente: group(
+        (v) => (v.cliente_nome ? v.cliente_nome.trim().toLowerCase() : "sem-cliente"),
+        (v) => v.cliente_nome?.trim() || "Sem cliente informado",
+      ),
       por_categoria: null,
     };
     if (vis.financeiro && viagens.length) {
@@ -847,6 +994,13 @@ function presentHistorico(r, vis) {
     motivo: hideDespesa ? null : r.motivo,
     criado_em: r.criado_em,
   };
+}
+
+/** Só quem vê valores pode informar ou mudar o frete. */
+function assertFretePermitido(actor, body) {
+  if (body?.valor_frete !== undefined) {
+    assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para informar o valor do frete.");
+  }
 }
 
 async function loadDespesa(tenantId, viagemId, despesaId) {

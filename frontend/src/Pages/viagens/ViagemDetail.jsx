@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import PageLayout from "../../components/layout/PageLayout.jsx";
 import {
   Alert,
@@ -22,6 +22,7 @@ import {
   DespesaModal,
   EditarViagemModal,
   EncerrarViagemModal,
+  ExcluirViagemModal,
   MotivoModal,
 } from "../../components/viagens/ViagemModals.jsx";
 import { useToast } from "../../components/ui/useToast.js";
@@ -39,6 +40,8 @@ import {
   fmtDataHora,
   fmtKm,
   fmtMoney,
+  fmtPct,
+  fmtPeso,
   formatDuracao,
   historicoLinhas,
   minutosDesde,
@@ -57,11 +60,12 @@ export default function ViagemDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   const can = (p) => userHasPermission(user, p);
   const { data: v, isLoading, isError, error } = useViagemQuery(id);
   const historico = useViagemHistoricoQuery(id);
   const iniciar = useViagemMutation();
-  const [modal, setModal] = useState(null); // encerrar | editar | cancelar | despesa | excluir
+  const [modal, setModal] = useState(null); // encerrar | editar | cancelar | despesa | excluir | excluirViagem
   const [despesaSel, setDespesaSel] = useState(null);
   const [historicoTodo, setHistoricoTodo] = useState(false);
   const close = () => {
@@ -154,6 +158,11 @@ export default function ViagemDetail() {
           Cancelar viagem
         </Button>
       ) : null}
+      {can(PERMISSIONS.VIAGENS_DELETE) ? (
+        <Button type="button" variant="ghost" className="!text-red-700" onClick={() => setModal("excluirViagem")}>
+          <Icon name="trash" className="h-4 w-4" /> Excluir
+        </Button>
+      ) : null}
     </div>
   );
 
@@ -228,6 +237,9 @@ export default function ViagemDetail() {
               </Campo>
               <Campo label="Motorista">{v.motorista?.nome}</Campo>
               <Campo label="Origem → destino">{v.origem} → {v.destino}</Campo>
+              <Campo label="Cliente">{v.cliente_nome}</Campo>
+              <Campo label="O que está carregando">{v.carga_descricao}</Campo>
+              <Campo label="Peso da carga">{v.carga_peso_kg != null ? fmtPeso(v.carga_peso_kg) : null}</Campo>
               <Campo label="Saída">{fmtDataHora(v.saida_em)}</Campo>
               <Campo label="Chegada">{v.chegada_em ? fmtDataHora(v.chegada_em) : aberta ? "Em andamento" : "—"}</Campo>
               <Campo label="Km inicial → final">{fmtKm(v.km_inicial)} → {v.km_final != null ? fmtKm(v.km_final) : "—"}</Campo>
@@ -301,6 +313,32 @@ export default function ViagemDetail() {
         </div>
 
         <div className="min-w-0 space-y-5">
+          {fin ? (
+            <Card title="Resultado da viagem" subtitle={v.valor_frete == null ? "Informe o valor do frete em Editar para ver o lucro" : "Frete recebido menos as despesas"}>
+              <dl className="space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-text-secondary">Valor do frete</dt>
+                  <dd className="font-medium tabular-nums">{v.valor_frete != null ? fmtMoney(v.valor_frete) : "—"}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-text-secondary">Despesas</dt>
+                  <dd className="font-medium tabular-nums">{v.valor_frete != null ? `− ${fmtMoney(v.total_despesas)}` : fmtMoney(v.total_despesas)}</dd>
+                </div>
+                {v.valor_frete != null ? (
+                  <div className="flex items-center justify-between gap-3 border-t border-border pt-2">
+                    <dt className="font-semibold text-text-primary">Lucro</dt>
+                    <dd className={`text-base font-bold tabular-nums ${v.lucro < 0 ? "text-red-700" : "text-emerald-700"}`}>
+                      {fmtMoney(v.lucro)}
+                      {v.margem_pct != null ? <span className="ml-1 text-xs font-medium">({fmtPct(v.margem_pct)})</span> : null}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              {v.valor_frete != null && v.status !== "finalizada" ? (
+                <p className="mt-3 text-xs text-text-secondary">Parcial: o lucro muda conforme novas despesas são lançadas.</p>
+              ) : null}
+            </Card>
+          ) : null}
           {fin && v.despesas_por_categoria?.length ? (
             <Card title="Custo por categoria">
               <ul className="space-y-2 text-sm">
@@ -371,6 +409,12 @@ export default function ViagemDetail() {
         confirmLabel="Cancelar viagem"
         request={{ method: "POST", url: `/viagens/${v.id}/cancelar` }}
         successMessage="Viagem cancelada"
+      />
+      <ExcluirViagemModal
+        viagem={v}
+        isOpen={modal === "excluirViagem"}
+        onClose={close}
+        onDone={() => navigate("/viagens", { replace: true })}
       />
       <MotivoModal
         isOpen={modal === "excluir"}

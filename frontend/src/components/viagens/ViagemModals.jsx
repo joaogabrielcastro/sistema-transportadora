@@ -7,7 +7,11 @@ import { apiFetch, parseApiError } from "../../lib/apiClient.js";
 import { queryKeys } from "../../lib/queryKeys.js";
 import { extractApiArray } from "../../utils/extractApiArray.js";
 import { useToast } from "../ui/useToast.js";
-import { despesaPayload, useViagemMutation } from "../../hooks/queries/useViagensQueries.js";
+import {
+  despesaPayload,
+  useViagemMutation,
+  useViagemSugestoesQuery,
+} from "../../hooks/queries/useViagensQueries.js";
 import { fmtKm, fromLocalInput, toLocalInput } from "../../utils/viagens.js";
 
 /** Os modais ficam em document.body: evita ficarem presos em painéis com blur/overflow. */
@@ -41,6 +45,94 @@ function useTiposGasto(enabled = true) {
   });
 }
 
+const cargaFreteVazio = { cliente_nome: "", carga_descricao: "", carga_peso_kg: "", valor_frete: "" };
+
+/** Converte os campos de carga/frete do formulário para a API ("" vira null). */
+function cargaFretePayload(form, financeiro) {
+  const texto = (v) => String(v ?? "").trim() || null;
+  const numero = (v) => (String(v ?? "").trim() === "" ? null : Number(v));
+  return {
+    cliente_nome: texto(form.cliente_nome),
+    carga_descricao: texto(form.carga_descricao),
+    carga_peso_kg: numero(form.carga_peso_kg),
+    // Quem não vê valores não informa frete (a API recusaria).
+    ...(financeiro ? { valor_frete: numero(form.valor_frete) } : {}),
+  };
+}
+
+/** Cliente, o que está carregando, peso e valor do frete — usados na criação e na edição. */
+function CargaFreteFields({ form, set, financeiro, enabled }) {
+  const sugestoes = useViagemSugestoesQuery(enabled);
+  const clientes = sugestoes.data?.clientes || [];
+  const cargas = sugestoes.data?.cargas || [];
+  return (
+    <fieldset className="rounded-xl border border-border p-4">
+      <legend className="px-1 text-sm font-semibold text-text-primary">Carga e frete</legend>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField
+          label="Cliente (opcional)"
+          name="cliente_nome"
+          value={form.cliente_nome}
+          onChange={set("cliente_nome")}
+          placeholder="Quem contratou o frete"
+          list="viagem-clientes"
+          autoComplete="off"
+          maxLength={160}
+        />
+        <FormField
+          label="O que está carregando (opcional)"
+          name="carga_descricao"
+          value={form.carga_descricao}
+          onChange={set("carga_descricao")}
+          placeholder="Ex.: Soja a granel, 26 paletes de bebidas"
+          list="viagem-cargas"
+          autoComplete="off"
+          maxLength={160}
+        />
+        <FormField
+          label="Peso da carga em kg (opcional)"
+          name="carga_peso_kg"
+          type="number"
+          decimals={2}
+          min={0}
+          value={form.carga_peso_kg}
+          onChange={set("carga_peso_kg")}
+        />
+        {financeiro ? (
+          <FormField
+            label="Valor do frete (R$)"
+            name="valor_frete"
+            type="number"
+            decimals={2}
+            min={0}
+            value={form.valor_frete}
+            onChange={set("valor_frete")}
+            placeholder="0,00"
+            helperText="Quanto a empresa recebe pela viagem. O lucro é o frete menos as despesas."
+          />
+        ) : null}
+      </div>
+      <datalist id="viagem-clientes">
+        {clientes.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      <datalist id="viagem-cargas">
+        {cargas.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+    </fieldset>
+  );
+}
+
+CargaFreteFields.propTypes = {
+  form: PropTypes.object.isRequired,
+  set: PropTypes.func.isRequired,
+  financeiro: PropTypes.bool,
+  enabled: PropTypes.bool,
+};
+
 function ModalActions({ onCancel, busy, submitLabel, disabled, danger }) {
   return (
     <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -68,7 +160,7 @@ ModalActions.propTypes = {
 };
 
 /** Etapa 1: nova viagem (inicia na hora ou fica planejada). */
-export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, defaults = {} }) {
+export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinanceiro, defaults = {} }) {
   const toast = useToast();
   const mutation = useViagemMutation();
   const { caminhoes, motoristas, loading } = useOpcoesViagem(isOpen);
@@ -80,6 +172,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, defaults
     destino: "",
     km_inicial: "",
     observacoes: "",
+    ...cargaFreteVazio,
     iniciar: canStart,
   });
   const [form, setForm] = useState(blank);
@@ -126,6 +219,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, defaults
           destino: form.destino.trim(),
           km_inicial: Number(form.km_inicial),
           observacoes: form.observacoes.trim() || null,
+          ...cargaFretePayload(form, canFinanceiro),
           iniciar: Boolean(form.iniciar),
         },
       });
@@ -187,6 +281,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, defaults
               required
             />
           </div>
+          <CargaFreteFields form={form} set={set} financeiro={Boolean(canFinanceiro)} enabled={isOpen} />
           <FormField
             label="Observações (opcional)"
             name="observacoes"
@@ -231,6 +326,7 @@ NovaViagemModal.propTypes = {
   onClose: PropTypes.func.isRequired,
   onCreated: PropTypes.func,
   canStart: PropTypes.bool,
+  canFinanceiro: PropTypes.bool,
   defaults: PropTypes.object,
 };
 
@@ -344,6 +440,10 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
             km_final: viagem.km_final != null ? String(viagem.km_final) : "",
             ocorrencias: viagem.ocorrencias || "",
             observacoes_encerramento: viagem.observacoes_encerramento || "",
+            cliente_nome: viagem.cliente_nome || "",
+            carga_descricao: viagem.carga_descricao || "",
+            carga_peso_kg: viagem.carga_peso_kg != null ? String(viagem.carga_peso_kg) : "",
+            valor_frete: viagem.valor_frete != null ? String(viagem.valor_frete) : "",
             motivo: "",
           }
         : null,
@@ -360,6 +460,7 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
   if (!viagem || !form) return null;
   const finalizada = viagem.status === "finalizada";
   const planejada = viagem.status === "planejada";
+  const financeiro = Boolean(viagem.financeiro_visivel);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e) => {
@@ -376,6 +477,8 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
     if (fromLocalInput(form.saida_em) !== toIsoMinute(viagem.saida_em)) body.saida_em = fromLocalInput(form.saida_em);
     put("km_inicial", Number(form.km_inicial), viagem.km_inicial);
     put("observacoes", form.observacoes.trim() || null, viagem.observacoes);
+    const cf = cargaFretePayload(form, financeiro);
+    for (const [k, v] of Object.entries(cf)) put(k, v, viagem[k]);
     if (finalizada) {
       if (fromLocalInput(form.chegada_em) !== toIsoMinute(viagem.chegada_em)) body.chegada_em = fromLocalInput(form.chegada_em);
       put("km_final", Number(form.km_final), viagem.km_final);
@@ -438,6 +541,7 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
               </>
             ) : null}
           </div>
+          <CargaFreteFields form={form} set={set} financeiro={financeiro} enabled={isOpen} />
           <FormField label="Observações" name="observacoes" type="textarea" rows={2} value={form.observacoes} onChange={set("observacoes")} maxLength={2000} />
           {finalizada ? (
             <>
@@ -644,7 +748,7 @@ DespesaModal.propTypes = {
 };
 
 /** Ação que exige motivo (cancelar viagem, excluir despesa). */
-export function MotivoModal({ isOpen, onClose, title, description, confirmLabel, request, successMessage }) {
+export function MotivoModal({ isOpen, onClose, title, description, confirmLabel, request, successMessage, onDone }) {
   const toast = useToast();
   const mutation = useViagemMutation();
   const [motivo, setMotivo] = useState("");
@@ -662,6 +766,7 @@ export function MotivoModal({ isOpen, onClose, title, description, confirmLabel,
       await mutation.mutateAsync({ ...request, data: { motivo: motivo.trim() } });
       toast.success(successMessage);
       onClose();
+      onDone?.();
     } catch (err) {
       setError((await parseApiError(err)).message);
     }
@@ -697,4 +802,36 @@ MotivoModal.propTypes = {
   confirmLabel: PropTypes.string.isRequired,
   request: PropTypes.object,
   successMessage: PropTypes.string,
+  onDone: PropTypes.func,
+};
+
+/** Exclusão da viagem inteira (com as despesas), com motivo para a auditoria. */
+export function ExcluirViagemModal({ viagem, isOpen, onClose, onDone }) {
+  if (!viagem) return null;
+  const qtd = viagem.qtd_despesas;
+  return (
+    <MotivoModal
+      isOpen={isOpen}
+      onClose={onClose}
+      onDone={onDone}
+      title={`Excluir viagem nº ${viagem.numero}`}
+      description={
+        <>
+          A viagem {viagem.caminhao?.placa ? `do ${viagem.caminhao.placa} ` : ""}({viagem.origem} → {viagem.destino}) será
+          apagada{qtd ? <> junto com <b>{qtd} despesa{qtd === 1 ? "" : "s"}</b>, que também saem de Manutenção e gastos</> : null}.
+          Não dá para desfazer. Para só interromper uma viagem, use Cancelar.
+        </>
+      }
+      confirmLabel="Excluir viagem"
+      request={{ method: "DELETE", url: `/viagens/${viagem.id}` }}
+      successMessage={`Viagem nº ${viagem.numero} excluída`}
+    />
+  );
+}
+
+ExcluirViagemModal.propTypes = {
+  viagem: PropTypes.object,
+  isOpen: PropTypes.bool,
+  onClose: PropTypes.func.isRequired,
+  onDone: PropTypes.func,
 };

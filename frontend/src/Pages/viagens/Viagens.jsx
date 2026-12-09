@@ -21,7 +21,11 @@ import EmptyState from "../../components/EmptyState.jsx";
 import Pagination from "../../components/Pagination.jsx";
 import { TableSkeleton } from "../../components/Skeleton.jsx";
 import ViagemStatusBadge from "../../components/viagens/ViagemStatusBadge.jsx";
-import { NovaViagemModal } from "../../components/viagens/ViagemModals.jsx";
+import {
+  EditarViagemModal,
+  ExcluirViagemModal,
+  NovaViagemModal,
+} from "../../components/viagens/ViagemModals.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { PERMISSIONS, userHasPermission } from "../../utils/permissions.js";
 import { apiFetch } from "../../lib/apiClient.js";
@@ -37,6 +41,8 @@ import {
   fmtDataHora,
   fmtKm,
   fmtMoney,
+  fmtPct,
+  fmtPeso,
   formatDuracao,
   minutosDesde,
   periodoDias,
@@ -87,6 +93,28 @@ function Rota({ origem, destino }) {
   );
 }
 
+/** "Soja a granel · 32 t · Cooperativa Agro" (só o que foi informado). */
+function cargaResumo(v) {
+  return [v.carga_descricao, v.carga_peso_kg != null ? fmtPeso(v.carga_peso_kg) : null, v.cliente_nome]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Lucro em verde (ou vermelho se deu prejuízo), com o frete embaixo. */
+function LucroCell({ v }) {
+  if (v.valor_frete == null) return <span className="text-xs text-text-light">sem frete</span>;
+  const neg = v.lucro < 0;
+  return (
+    <>
+      <span className={`font-semibold ${neg ? "text-red-700" : "text-emerald-700"}`}>{fmtMoney(v.lucro)}</span>
+      <span className="block text-xs text-text-secondary">
+        frete {fmtMoney(v.valor_frete)}
+        {v.margem_pct != null ? ` · ${fmtPct(v.margem_pct)}` : ""}
+      </span>
+    </>
+  );
+}
+
 // ——— Visão única: indicadores, quem está na estrada agora e a lista ———
 
 function Resumo({ days, fin }) {
@@ -97,12 +125,26 @@ function Resumo({ days, fin }) {
   const now = Date.now();
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 ${fin ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         <StatCard title="Em viagem agora" value={d.em_andamento ?? 0} icon={<Icon name="route" />} color="blue" loading={isLoading} />
         <StatCard title={`Finalizadas (${days} dias)`} value={d.finalizadas ?? 0} icon={<Icon name="check" />} color="green" loading={isLoading} hint={d.com_ocorrencias ? `${d.com_ocorrencias} com ocorrência` : undefined} />
         <StatCard title="Km rodados" value={fmtKm(d.km_percorrido ?? 0)} icon={<Icon name="gauge" />} color="cyan" loading={isLoading} />
         {fin ? (
-          <StatCard title="Custo por km" value={fmtCustoKm(d.custo_por_km)} icon={<Icon name="money" />} color="orange" loading={isLoading} hint={d.total_despesas != null ? `${fmtMoney(d.total_despesas)} em despesas` : undefined} />
+          <>
+            <StatCard title="Custo por km" value={fmtCustoKm(d.custo_por_km)} icon={<Icon name="money" />} color="orange" loading={isLoading} hint={d.total_despesas != null ? `${fmtMoney(d.total_despesas)} em despesas` : undefined} />
+            <StatCard
+              title={`Lucro (${days} dias)`}
+              value={d.lucro != null ? fmtMoney(d.lucro) : "—"}
+              icon={<Icon name="money" />}
+              color={d.lucro != null && d.lucro < 0 ? "red" : "green"}
+              loading={isLoading}
+              hint={
+                d.viagens_com_frete
+                  ? `margem ${fmtPct(d.margem_pct)} · frete ${fmtMoney(d.receita_frete)}`
+                  : "Informe o frete nas viagens para ver o lucro"
+              }
+            />
+          </>
         ) : (
           <StatCard title="Planejadas" value={d.planejadas ?? 0} icon={<Icon name="calendar" />} color="slate" loading={isLoading} />
         )}
@@ -125,6 +167,7 @@ function Resumo({ days, fin }) {
                 </span>
                 <span className="block truncate text-xs text-text-secondary">
                   {v.motorista?.nome || "—"} · há {formatDuracao(minutosDesde(v.saida_em, now))}
+                  {v.carga_descricao ? ` · ${v.carga_descricao}` : ""}
                 </span>
               </span>
             </Link>
@@ -137,8 +180,9 @@ function Resumo({ days, fin }) {
 
 const FILTROS_EXTRA = { caminhao_id: "", motorista_id: "", de: "", ate: "", com_ocorrencias: false };
 
-function Lista({ fin }) {
+function Lista({ fin, canEdit, canDelete }) {
   const navigate = useNavigate();
+  const [acao, setAcao] = useState(null); // { tipo: "editar" | "excluir", viagem }
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [extra, setExtra] = useState(FILTROS_EXTRA);
@@ -193,7 +237,7 @@ function Lista({ fin }) {
               setQ(e.target.value);
               setPage(1);
             }}
-            placeholder="Buscar por nº, placa, motorista ou cidade"
+            placeholder="Buscar por nº, placa, motorista, cidade, cliente ou carga"
             aria-label="Buscar viagens"
           />
         </div>
@@ -253,9 +297,10 @@ function Lista({ fin }) {
                 <DataTableTh>Viagem</DataTableTh>
                 <DataTableTh>Rota</DataTableTh>
                 <DataTableTh>Saída</DataTableTh>
-                <DataTableTh align="right">Km</DataTableTh>
                 {fin ? <DataTableTh align="right">Despesas</DataTableTh> : null}
+                {fin ? <DataTableTh align="right">Lucro</DataTableTh> : null}
                 <DataTableTh>Situação</DataTableTh>
+                {canEdit || canDelete ? <DataTableTh align="right"><span className="sr-only">Ações</span></DataTableTh> : null}
               </tr>
             </DataTableHead>
             <DataTableBody>
@@ -269,8 +314,13 @@ function Lista({ fin }) {
                       nº {v.numero} · {v.motorista?.nome || "sem motorista"}
                     </span>
                   </DataTableTd>
-                  <DataTableTd className="min-w-[14rem] max-w-[20rem]">
+                  <DataTableTd className="min-w-[12rem] max-w-[17rem]">
                     <Rota origem={v.origem} destino={v.destino} />
+                    {cargaResumo(v) ? (
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-text-secondary" title={cargaResumo(v)}>
+                        <Icon name="box" className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{cargaResumo(v)}</span>
+                      </span>
+                    ) : null}
                     {v.tem_ocorrencia ? (
                       <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-amber-700">
                         <Icon name="alert" className="h-3.5 w-3.5" /> Ocorrência
@@ -280,12 +330,33 @@ function Lista({ fin }) {
                   <DataTableTd className="whitespace-nowrap tabular-nums">
                     {fmtDataHora(v.saida_em)}
                     <span className="block text-xs text-text-secondary">
-                      {v.status === "em_andamento" ? `há ${formatDuracao(minutosDesde(v.saida_em))}` : v.duracao_min != null ? formatDuracao(v.duracao_min) : ""}
+                      {[
+                        v.status === "em_andamento" ? `há ${formatDuracao(minutosDesde(v.saida_em))}` : v.duracao_min != null ? formatDuracao(v.duracao_min) : null,
+                        v.km_percorrido != null ? fmtKm(v.km_percorrido) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </DataTableTd>
-                  <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{v.km_percorrido != null ? fmtKm(v.km_percorrido) : "—"}</DataTableTd>
                   {fin ? <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtMoney(v.total_despesas)}</DataTableTd> : null}
+                  {fin ? <DataTableTd align="right" className="whitespace-nowrap tabular-nums"><LucroCell v={v} /></DataTableTd> : null}
                   <DataTableTd><ViagemStatusBadge status={v.status} /></DataTableTd>
+                  {canEdit || canDelete ? (
+                    <DataTableTd align="right" className="whitespace-nowrap">
+                      <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()} role="presentation">
+                        {canEdit && v.status !== "cancelada" ? (
+                          <button type="button" className="rounded-lg p-2 text-text-secondary hover:bg-slate-100 hover:text-text-primary" title="Editar viagem" onClick={() => setAcao({ tipo: "editar", viagem: v })}>
+                            <Icon name="pencil" className="h-4 w-4" /><span className="sr-only">Editar viagem nº {v.numero}</span>
+                          </button>
+                        ) : null}
+                        {canDelete ? (
+                          <button type="button" className="rounded-lg p-2 text-text-secondary hover:bg-red-50 hover:text-red-700" title="Excluir viagem" onClick={() => setAcao({ tipo: "excluir", viagem: v })}>
+                            <Icon name="trash" className="h-4 w-4" /><span className="sr-only">Excluir viagem nº {v.numero}</span>
+                          </button>
+                        ) : null}
+                      </span>
+                    </DataTableTd>
+                  ) : null}
                 </DataTableRow>
               ))}
             </DataTableBody>
@@ -298,6 +369,8 @@ function Lista({ fin }) {
           </div>
         </div>
       )}
+      <EditarViagemModal viagem={acao?.tipo === "editar" ? acao.viagem : null} isOpen={acao?.tipo === "editar"} onClose={() => setAcao(null)} />
+      <ExcluirViagemModal viagem={acao?.tipo === "excluir" ? acao.viagem : null} isOpen={acao?.tipo === "excluir"} onClose={() => setAcao(null)} />
     </div>
   );
 }
@@ -318,6 +391,8 @@ function TabelaGrupo({ title, rows, fin, nomeLabel }) {
               <DataTableTh align="right">Km</DataTableTh>
               <DataTableTh align="right">Ocorrências</DataTableTh>
               {fin ? <DataTableTh align="right">Custo/km</DataTableTh> : null}
+              {fin ? <DataTableTh align="right">Frete</DataTableTh> : null}
+              {fin ? <DataTableTh align="right">Lucro</DataTableTh> : null}
             </tr>
           </DataTableHead>
           <DataTableBody>
@@ -328,6 +403,13 @@ function TabelaGrupo({ title, rows, fin, nomeLabel }) {
                 <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtKm(r.km)}</DataTableTd>
                 <DataTableTd align="right" className={`tabular-nums ${r.ocorrencias ? "font-semibold text-amber-700" : "text-text-light"}`}>{r.ocorrencias}</DataTableTd>
                 {fin ? <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtCustoKm(r.custo_por_km)}</DataTableTd> : null}
+                {fin ? <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{r.frete != null ? fmtMoney(r.frete) : "—"}</DataTableTd> : null}
+                {fin ? (
+                  <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-semibold ${r.lucro == null ? "text-text-light" : r.lucro < 0 ? "text-red-700" : "text-emerald-700"}`}>
+                    {r.lucro != null ? fmtMoney(r.lucro) : "—"}
+                    {r.margem_pct != null ? <span className="block text-xs font-normal text-text-secondary">{fmtPct(r.margem_pct)}</span> : null}
+                  </DataTableTd>
+                ) : null}
               </DataTableRow>
             ))}
           </DataTableBody>
@@ -348,6 +430,12 @@ function Relatorio({ days, fin }) {
         <TabelaGrupo title="Por caminhão" nomeLabel="Placa" rows={data?.por_caminhao} fin={fin} />
         <TabelaGrupo title="Por motorista" nomeLabel="Motorista" rows={data?.por_motorista} fin={fin} />
       </div>
+      <TabelaGrupo title="Por cliente" nomeLabel="Cliente" rows={data?.por_cliente} fin={fin} />
+      {fin ? (
+        <p className="text-xs text-text-secondary">
+          Frete e lucro somam só as viagens com valor do frete informado. Lucro = frete − despesas da viagem.
+        </p>
+      ) : null}
       {fin && data?.por_categoria?.length ? (
         <Card title="Para onde foi o dinheiro" subtitle="Despesas das viagens finalizadas no período">
           <ul className="space-y-2.5">
@@ -383,6 +471,8 @@ export default function Viagens() {
   const canCreate = userHasPermission(user, PERMISSIONS.VIAGENS_CREATE);
   const canStart = userHasPermission(user, PERMISSIONS.VIAGENS_START);
   const canReports = userHasPermission(user, PERMISSIONS.VIAGENS_REPORTS);
+  const canEdit = userHasPermission(user, PERMISSIONS.VIAGENS_EDIT);
+  const canDelete = userHasPermission(user, PERMISSIONS.VIAGENS_DELETE);
   const tabs = [
     { id: "viagens", label: "Viagens" },
     ...(canReports ? [{ id: "relatorio", label: "Relatório" }] : []),
@@ -422,7 +512,7 @@ export default function Viagens() {
       {aba === "viagens" ? (
         <>
           <Resumo days={days} fin={fin} />
-          <Lista fin={fin} />
+          <Lista fin={fin} canEdit={canEdit} canDelete={canDelete} />
         </>
       ) : (
         <Relatorio days={days} fin={fin} />
@@ -430,6 +520,7 @@ export default function Viagens() {
       <NovaViagemModal
         isOpen={novaOpen}
         canStart={canStart}
+        canFinanceiro={fin}
         onClose={() => setParam("nova", null)}
         onCreated={(v) => navigate(`/viagens/${v.id}`)}
       />

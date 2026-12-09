@@ -41,6 +41,8 @@ export const PERMISSIONS = Object.freeze({
   VIAGENS_START: "viagens.start",
   VIAGENS_FINISH: "viagens.finish",
   VIAGENS_EDIT: "viagens.edit",
+  /** Apaga a viagem e as despesas dela. Por padrão só o administrador. */
+  VIAGENS_DELETE: "viagens.delete",
   VIAGENS_DESPESAS_READ: "viagens.despesas.read",
   VIAGENS_DESPESAS_CREATE: "viagens.despesas.create",
   VIAGENS_DESPESAS_EDIT: "viagens.despesas.edit",
@@ -60,6 +62,7 @@ export const CONFIGURABLE_PERMISSIONS = Object.freeze([
   PERMISSIONS.VIAGENS_START,
   PERMISSIONS.VIAGENS_FINISH,
   PERMISSIONS.VIAGENS_EDIT,
+  PERMISSIONS.VIAGENS_DELETE,
   PERMISSIONS.VIAGENS_DESPESAS_READ,
   PERMISSIONS.VIAGENS_DESPESAS_CREATE,
   PERMISSIONS.VIAGENS_DESPESAS_EDIT,

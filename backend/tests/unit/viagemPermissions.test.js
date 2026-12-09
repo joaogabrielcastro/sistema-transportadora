@@ -63,9 +63,39 @@ describe("regras de viagem", () => {
     const base = { saida_em: "2026-11-20T08:00:00Z", chegada_em: "2026-11-20T18:30:00Z", km_inicial: 1000, km_final: 1400 };
     assert.deepEqual(viagemIndicadores({ ...base, status: "finalizada" }, 1000), {
       km_percorrido: 400, duracao_min: 630, total_despesas: 1000, custo_por_km: 2.5,
+      valor_frete: null, lucro: null, margem_pct: null,
     });
     assert.equal(viagemIndicadores({ ...base, status: "em_andamento", km_final: null, chegada_em: null }, 50).custo_por_km, null);
     assert.equal(viagemIndicadores({ ...base, status: "finalizada", km_final: 1000 }, 50).custo_por_km, null, "sem km rodado");
+  });
+
+  it("lucro e margem vêm do frete menos as despesas", () => {
+    const base = { status: "finalizada", saida_em: "2026-11-20T08:00:00Z", chegada_em: "2026-11-21T08:00:00Z", km_inicial: 0, km_final: 500 };
+    const ind = viagemIndicadores({ ...base, valor_frete: "8000.00" }, 2900);
+    assert.equal(ind.valor_frete, 8000);
+    assert.equal(ind.lucro, 5100);
+    assert.equal(ind.margem_pct, 63.8);
+    const prejuizo = viagemIndicadores({ ...base, valor_frete: 1000 }, 1500);
+    assert.equal(prejuizo.lucro, -500);
+    assert.equal(prejuizo.margem_pct, -50);
+    assert.equal(viagemIndicadores({ ...base, valor_frete: 0 }, 10).margem_pct, null, "frete zero não tem margem");
+    assert.equal(viagemIndicadores({ ...base, valor_frete: null }, 10).lucro, null, "sem frete não há lucro");
+  });
+
+  it("frete, lucro e margem somem do histórico para quem não vê valores", () => {
+    const sem = viagemVisibility(resolvePermissions("operator", ["-viagens.financeiro"]));
+    const out = sanitizeHistoricoAlteracoes(
+      { acao: "encerrada", alteracoes: { km_final: 5, valor_frete: 100, lucro: 40, margem_pct: 40 } },
+      sem,
+    );
+    assert.deepEqual(out, { km_final: 5 });
+  });
+
+  it("excluir viagem: administrador sim, operador e leitura não por padrão", () => {
+    assert.ok(resolvePermissions("admin").includes("viagens.delete"));
+    assert.ok(!resolvePermissions("operator").includes("viagens.delete"));
+    assert.ok(!resolvePermissions("viewer").includes("viagens.delete"));
+    assert.ok(resolvePermissions("operator", ["viagens.delete"]).includes("viagens.delete"), "admin pode liberar por usuário");
   });
 
   it("visibilidade e limpeza do histórico", () => {

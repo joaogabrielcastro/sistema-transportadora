@@ -14,6 +14,7 @@ const read = requirePermission(P.VIAGENS_READ);
 
 router.get("/", read, c.list);
 router.get("/resumo", read, c.resumo);
+router.get("/sugestoes", read, c.sugestoes);
 router.get("/relatorio", requirePermission(P.VIAGENS_READ, P.VIAGENS_REPORTS), c.relatorio);
 router.post("/", requirePermission(P.VIAGENS_READ, P.VIAGENS_CREATE), c.create);
 router.get("/:id", read, c.get);
@@ -21,6 +22,7 @@ router.patch("/:id", requirePermission(P.VIAGENS_READ, P.VIAGENS_EDIT), c.update
 router.post("/:id/iniciar", requirePermission(P.VIAGENS_READ, P.VIAGENS_START), c.start);
 router.post("/:id/encerrar", requirePermission(P.VIAGENS_READ, P.VIAGENS_FINISH), c.finish);
 router.post("/:id/cancelar", requirePermission(P.VIAGENS_READ, P.VIAGENS_EDIT), c.cancel);
+router.delete("/:id", requirePermission(P.VIAGENS_READ, P.VIAGENS_DELETE), c.remove);
 router.get("/:id/historico", read, c.historico);
 
 router.get("/:id/despesas", requirePermission(P.VIAGENS_READ, P.VIAGENS_DESPESAS_READ), c.listDespesas);

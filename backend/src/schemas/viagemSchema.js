@@ -6,6 +6,24 @@ const textoOpcional = (max) =>
 const dataHora = z.coerce.date({ message: "Data e hora inválidas" });
 const km = z.coerce.number().int("Quilometragem deve ser um número inteiro").min(0).max(99_999_999);
 const idPositivo = z.coerce.number().int().positive();
+// "" ou null limpam o campo; ausente (undefined) continua ausente.
+const vazioViraNulo = (v) => (v === "" || v === null ? null : v);
+const dinheiroOpcional = z.preprocess(
+  vazioViraNulo,
+  z.coerce.number({ message: "Valor inválido" }).min(0, "O valor não pode ser negativo").max(99_999_999.99).nullable().optional(),
+);
+const pesoOpcional = z.preprocess(
+  vazioViraNulo,
+  z.coerce.number({ message: "Peso inválido" }).positive("O peso deve ser maior que zero").max(999_999_999).nullable().optional(),
+);
+
+/** Cliente, carga e frete: iguais na criação e na edição. */
+const cargaFrete = {
+  cliente_nome: textoOpcional(160),
+  carga_descricao: textoOpcional(160),
+  carga_peso_kg: pesoOpcional,
+  valor_frete: dinheiroOpcional,
+};
 
 export const VIAGEM_STATUS = ["planejada", "em_andamento", "finalizada", "cancelada"];
 
@@ -18,6 +36,7 @@ export const createViagemSchema = z
     destino: texto(160).min(2, "Informe o destino"),
     km_inicial: km,
     observacoes: textoOpcional(2000),
+    ...cargaFrete,
     /** false grava como planejada (sem iniciar). */
     iniciar: z.boolean().default(true),
   })
@@ -52,12 +71,17 @@ export const updateViagemSchema = z
     observacoes: textoOpcional(2000),
     observacoes_encerramento: textoOpcional(2000),
     ocorrencias: textoOpcional(2000),
+    ...cargaFrete,
     motivo: textoOpcional(500),
   })
   .strict()
   .refine((b) => Object.keys(b).some((k) => k !== "motivo"), {
     message: "Informe ao menos um campo para alterar",
   });
+
+export const deleteViagemSchema = z
+  .object({ motivo: texto(500).min(3, "Informe o motivo da exclusão") })
+  .strict();
 
 export const cancelViagemSchema = z
   .object({ motivo: texto(500).min(3, "Informe o motivo do cancelamento") })
@@ -100,6 +124,7 @@ export const listViagensQuerySchema = z.object({
   ate: dataHora.optional(),
   origem: texto(160).optional(),
   destino: texto(160).optional(),
+  cliente: texto(160).optional(),
   q: texto(160).optional(),
   com_ocorrencias: z.preprocess((v) => v === "1" || v === "true" || v === true, z.boolean()).optional(),
   page: z.coerce.number().int().min(1).default(1),

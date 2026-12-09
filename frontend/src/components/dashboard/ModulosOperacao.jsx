@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import Icon from "../ui/Icon.jsx";
 import { useViagensResumoQuery } from "../../hooks/queries/useViagensQueries.js";
-import { periodoDias } from "../../utils/viagens.js";
+import { fmtMoney, fmtPct, periodoDias } from "../../utils/viagens.js";
 
 function ModuloCard({ icon, titulo, descricao, numero, numeroLabel, to, acao, destaque, tom = "blue" }) {
   const tons = {
@@ -78,7 +78,9 @@ export default function ModulosOperacao({ verViagens, criarViagem, telemetriaAti
             titulo="Viagens"
             descricao={
               r && (r.em_andamento || r.finalizadas)
-                ? `${r.finalizadas ?? 0} finalizada(s) nos últimos 30 dias. Despesas de cada viagem no mesmo lugar.`
+                ? r.lucro != null
+                  ? `${r.finalizadas ?? 0} finalizada(s) nos últimos 30 dias, com lucro de ${fmtMoney(r.lucro)} (${fmtPct(r.margem_pct)}).`
+                  : `${r.finalizadas ?? 0} finalizada(s) nos últimos 30 dias. Despesas de cada viagem no mesmo lugar.`
                 : "Registre a saída do caminhão, as despesas da estrada e a chegada. O custo por viagem sai sozinho."
             }
             numero={r ? r.em_andamento ?? 0 : null}

@@ -5,6 +5,7 @@ import {
   cancelViagemSchema,
   createViagemSchema,
   deleteDespesaSchema,
+  deleteViagemSchema,
   despesaSchema,
   finishViagemSchema,
   listViagensQuerySchema,
@@ -77,6 +78,16 @@ export const viagensController = {
     const body = cancelViagemSchema.parse(req.body);
     const data = await ViagemService.cancel(requireTenantId(req), actor(req), id(req), body);
     res.json({ success: true, data, message: `Viagem nº ${data.numero} cancelada` });
+  }),
+
+  remove: catchAsync(async (req, res) => {
+    const body = deleteViagemSchema.parse(req.body || {});
+    const data = await ViagemService.remove(requireTenantId(req), actor(req), id(req), body);
+    res.json({ success: true, data, message: `Viagem nº ${data.numero} excluída` });
+  }),
+
+  sugestoes: catchAsync(async (req, res) => {
+    res.json({ success: true, data: await ViagemService.sugestoes(requireTenantId(req)) });
   }),
 
   historico: catchAsync(async (req, res) => {

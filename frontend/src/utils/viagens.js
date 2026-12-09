@@ -46,7 +46,27 @@ export const CAMPO_LABEL = Object.freeze({
   comprovante_nome: "Comprovante",
   total_despesas: "Total de despesas",
   custo_por_km: "Custo por km",
+  cliente_nome: "Cliente",
+  carga_descricao: "Carga",
+  carga_peso_kg: "Peso da carga",
+  valor_frete: "Valor do frete",
+  lucro: "Lucro",
+  margem_pct: "Margem",
 });
+
+/** "32.000 kg" ou "32,5 t" para cargas grandes. */
+export function fmtPeso(kg) {
+  if (kg == null || kg === "") return "—";
+  const n = Number(kg);
+  if (n >= 1000) return `${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} t`;
+  return `${n.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg`;
+}
+
+/** "63,8%". */
+export function fmtPct(v) {
+  if (v == null) return "—";
+  return `${Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+}
 
 /** "2 d 4 h", "5 h 20 min", "35 min". */
 export function formatDuracao(min) {
@@ -109,7 +129,9 @@ export function formatHistoricoValor(campo, v) {
   if (v == null || v === "") return "—";
   if (["saida_em", "chegada_em", "registrado_em"].includes(campo)) return fmtDataHora(v);
   if (["km_inicial", "km_final", "km_percorrido", "km_registro"].includes(campo)) return fmtKm(v);
-  if (["valor", "total_despesas"].includes(campo)) return fmtMoney(v);
+  if (["valor", "total_despesas", "valor_frete", "lucro"].includes(campo)) return fmtMoney(v);
+  if (campo === "carga_peso_kg") return fmtPeso(v);
+  if (campo === "margem_pct") return fmtPct(v);
   if (campo === "custo_por_km") return fmtCustoKm(v);
   if (campo === "duracao_min") return formatDuracao(v);
   if (campo === "quantidade_combustivel") return `${Number(v).toLocaleString("pt-BR")} L`;

@@ -48,6 +48,7 @@ const roundMoney = (n) => Math.round(Number(n) * 100) / 100;
  * @param {number} totalDespesas soma dos valores das despesas
  */
 export function viagemIndicadores(v, totalDespesas = 0) {
+  const frete = v.valor_frete == null ? null : roundMoney(Number(v.valor_frete));
   const kmPercorrido =
     v.km_final != null && v.km_inicial != null ? Number(v.km_final) - Number(v.km_inicial) : null;
   const saida = v.saida_em ? new Date(v.saida_em).getTime() : null;
@@ -59,7 +60,18 @@ export function viagemIndicadores(v, totalDespesas = 0) {
     v.status === "finalizada" && kmPercorrido != null && kmPercorrido > 0
       ? Math.round((total / kmPercorrido) * 1000) / 1000
       : null;
-  return { km_percorrido: kmPercorrido, duracao_min: duracaoMin, total_despesas: total, custo_por_km: custoPorKm };
+  // Lucro = frete recebido - despesas da viagem (só quando o frete foi informado).
+  const lucro = frete != null ? roundMoney(frete - total) : null;
+  const margem = frete != null && frete > 0 ? Math.round((lucro / frete) * 1000) / 10 : null;
+  return {
+    km_percorrido: kmPercorrido,
+    duracao_min: duracaoMin,
+    total_despesas: total,
+    custo_por_km: custoPorKm,
+    valor_frete: frete,
+    lucro,
+    margem_pct: margem,
+  };
 }
 
 /** Diferença campo a campo (para o histórico). Datas comparadas pelo instante. */
@@ -82,7 +94,7 @@ function normalizeForDiff(v) {
 }
 
 /** Campos de dinheiro escondidos de quem não tem viagens.financeiro. */
-const FINANCIAL_KEYS = new Set(["valor", "total_despesas", "custo_por_km"]);
+const FINANCIAL_KEYS = new Set(["valor", "total_despesas", "custo_por_km", "valor_frete", "lucro", "margem_pct"]);
 
 /**
  * Remove valores financeiros de um registro do histórico quando o usuário não

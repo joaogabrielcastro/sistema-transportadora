@@ -8,10 +8,11 @@ import {
 import { formatPlanPrice } from "../../utils/billing.js";
 
 const HIGHLIGHTS = [
-  "Mapa em tempo real, histórico de rotas e velocidade",
-  "Dispositivos (ex.: Teltonika), geocercas e alertas",
-  `Âncora comercial: a partir de ${formatPlanPrice(TELEMETRY_ADDON.fromPerVehicleBrl)} por veículo/mês`,
-  "Contrata junto a qualquer plano Starter, Fiscal ou Completo",
+  "Mapa em tempo real, trajetos, paradas e geocercas",
+  "Condução: frenagens, acelerações, curvas e excesso de velocidade",
+  "Consumo real (km/l) e alerta de queda de combustível",
+  "Bloqueio remoto, identificação do motorista e dados do caminhão (FMS)",
+  "Contrata junto a qualquer plano: Starter, Fiscal ou Completo",
 ];
 
 /**

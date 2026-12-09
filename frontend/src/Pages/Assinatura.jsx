@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import PageLayout from "../components/layout/PageLayout.jsx";
 import PlanComparison from "../components/PlanComparison.jsx";
+import TelemetryAddonBlock from "../components/site/TelemetryAddonBlock.jsx";
 import { Alert, Button, Card, PageHeader } from "../components/ui";
 import { apiFetch, parseApiError } from "../lib/apiClient.js";
 import { PRODUCT_NAME, PRODUCT_TAGLINE } from "../brand.js";
@@ -374,6 +375,8 @@ export default function Assinatura() {
             />
           ))}
         </div>
+
+        <TelemetryAddonBlock />
 
         <PlanComparison />
 

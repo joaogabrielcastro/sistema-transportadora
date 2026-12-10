@@ -12,7 +12,15 @@ import {
   useViagemMutation,
   useViagemSugestoesQuery,
 } from "../../hooks/queries/useViagensQueries.js";
-import { fmtKm, fromLocalInput, toLocalInput } from "../../utils/viagens.js";
+import { fmtKm, fromLocalInput, hojeIso, toLocalInput } from "../../utils/viagens.js";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { featureEnabled } from "../../utils/billing.js";
+
+/** Vencimento do frete só aparece com o módulo Fretes a receber (Gestão Total). */
+function useFretesReceber() {
+  const { user } = useAuth();
+  return featureEnabled(user, "fretes_receber");
+}
 
 /** Os modais ficam em document.body: evita ficarem presos em painéis com blur/overflow. */
 function Portal({ children }) {
@@ -45,10 +53,10 @@ function useTiposGasto(enabled = true) {
   });
 }
 
-const cargaFreteVazio = { cliente_nome: "", carga_descricao: "", carga_peso_kg: "", valor_frete: "" };
+const cargaFreteVazio = { cliente_nome: "", carga_descricao: "", carga_peso_kg: "", valor_frete: "", frete_vencimento: "" };
 
 /** Converte os campos de carga/frete do formulário para a API ("" vira null). */
-function cargaFretePayload(form, financeiro) {
+function cargaFretePayload(form, financeiro, vencimento = false) {
   const texto = (v) => String(v ?? "").trim() || null;
   const numero = (v) => (String(v ?? "").trim() === "" ? null : Number(v));
   return {
@@ -57,11 +65,12 @@ function cargaFretePayload(form, financeiro) {
     carga_peso_kg: numero(form.carga_peso_kg),
     // Quem não vê valores não informa frete (a API recusaria).
     ...(financeiro ? { valor_frete: numero(form.valor_frete) } : {}),
+    ...(financeiro && vencimento ? { frete_vencimento: texto(form.frete_vencimento) } : {}),
   };
 }
 
 /** Cliente, o que está carregando, peso e valor do frete — usados na criação e na edição. */
-function CargaFreteFields({ form, set, financeiro, enabled }) {
+function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false }) {
   const sugestoes = useViagemSugestoesQuery(enabled);
   const clientes = sugestoes.data?.clientes || [];
   const cargas = sugestoes.data?.cargas || [];
@@ -111,6 +120,16 @@ function CargaFreteFields({ form, set, financeiro, enabled }) {
             helperText="Quanto a empresa recebe pela viagem. O lucro é o frete menos as despesas."
           />
         ) : null}
+        {financeiro && vencimento ? (
+          <FormField
+            label="Vencimento do frete (opcional)"
+            name="frete_vencimento"
+            type="date"
+            value={form.frete_vencimento}
+            onChange={set("frete_vencimento")}
+            helperText="Quando o cliente deve pagar. Aparece em Fretes a receber."
+          />
+        ) : null}
       </div>
       <datalist id="viagem-clientes">
         {clientes.map((c) => (
@@ -131,6 +150,7 @@ CargaFreteFields.propTypes = {
   set: PropTypes.func.isRequired,
   financeiro: PropTypes.bool,
   enabled: PropTypes.bool,
+  vencimento: PropTypes.bool,
 };
 
 function ModalActions({ onCancel, busy, submitLabel, disabled, danger }) {
@@ -164,6 +184,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
   const toast = useToast();
   const mutation = useViagemMutation();
   const { caminhoes, motoristas, loading } = useOpcoesViagem(isOpen);
+  const vencimento = useFretesReceber();
   const blank = () => ({
     caminhao_id: defaults.caminhao_id ? String(defaults.caminhao_id) : "",
     motorista_id: "",
@@ -219,7 +240,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
           destino: form.destino.trim(),
           km_inicial: Number(form.km_inicial),
           observacoes: form.observacoes.trim() || null,
-          ...cargaFretePayload(form, canFinanceiro),
+          ...cargaFretePayload(form, canFinanceiro, vencimento),
           iniciar: Boolean(form.iniciar),
         },
       });
@@ -281,7 +302,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
               required
             />
           </div>
-          <CargaFreteFields form={form} set={set} financeiro={Boolean(canFinanceiro)} enabled={isOpen} />
+          <CargaFreteFields form={form} set={set} financeiro={Boolean(canFinanceiro)} enabled={isOpen} vencimento={vencimento} />
           <FormField
             label="Observações (opcional)"
             name="observacoes"
@@ -425,6 +446,7 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
   const toast = useToast();
   const mutation = useViagemMutation();
   const { motoristas, caminhoes } = useOpcoesViagem(isOpen);
+  const vencimento = useFretesReceber();
   const initial = useMemo(
     () =>
       viagem
@@ -444,6 +466,7 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
             carga_descricao: viagem.carga_descricao || "",
             carga_peso_kg: viagem.carga_peso_kg != null ? String(viagem.carga_peso_kg) : "",
             valor_frete: viagem.valor_frete != null ? String(viagem.valor_frete) : "",
+            frete_vencimento: viagem.frete_vencimento || "",
             motivo: "",
           }
         : null,
@@ -477,7 +500,7 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
     if (fromLocalInput(form.saida_em) !== toIsoMinute(viagem.saida_em)) body.saida_em = fromLocalInput(form.saida_em);
     put("km_inicial", Number(form.km_inicial), viagem.km_inicial);
     put("observacoes", form.observacoes.trim() || null, viagem.observacoes);
-    const cf = cargaFretePayload(form, financeiro);
+    const cf = cargaFretePayload(form, financeiro, vencimento);
     for (const [k, v] of Object.entries(cf)) put(k, v, viagem[k]);
     if (finalizada) {
       if (fromLocalInput(form.chegada_em) !== toIsoMinute(viagem.chegada_em)) body.chegada_em = fromLocalInput(form.chegada_em);
@@ -490,6 +513,10 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
       return;
     }
     if (form.motivo.trim()) body.motivo = form.motivo.trim();
+    else if (finalizada && Object.keys(body).some((k) => k !== "frete_vencimento")) {
+      setError("Informe o motivo para alterar uma viagem já finalizada.");
+      return;
+    }
     try {
       await mutation.mutateAsync({ method: "PATCH", url: `/viagens/${viagem.id}`, data: body });
       toast.success("Viagem atualizada");
@@ -541,7 +568,7 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
               </>
             ) : null}
           </div>
-          <CargaFreteFields form={form} set={set} financeiro={financeiro} enabled={isOpen} />
+          <CargaFreteFields form={form} set={set} financeiro={financeiro} enabled={isOpen} vencimento={vencimento} />
           <FormField label="Observações" name="observacoes" type="textarea" rows={2} value={form.observacoes} onChange={set("observacoes")} maxLength={2000} />
           {finalizada ? (
             <>
@@ -558,13 +585,12 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
             </>
           ) : null}
           <FormField
-            label={finalizada ? "Motivo da alteração" : "Motivo da alteração (opcional)"}
+            label={finalizada ? "Motivo da alteração (só o vencimento do frete não precisa)" : "Motivo da alteração (opcional)"}
             name="motivo"
             value={form.motivo}
             onChange={set("motivo")}
             helperText="Fica registrado no histórico da viagem."
             maxLength={500}
-            required={finalizada}
           />
           <ModalActions onCancel={onClose} busy={mutation.isPending} submitLabel="Salvar alterações" />
         </form>
@@ -835,3 +861,57 @@ ExcluirViagemModal.propTypes = {
   onClose: PropTypes.func.isRequired,
   onDone: PropTypes.func,
 };
+
+/** Registra o recebimento do frete (data em que o cliente pagou). */
+export function RecebimentoFreteModal({ viagem, isOpen, onClose }) {
+  const toast = useToast();
+  const mutation = useViagemMutation();
+  const [data, setData] = useState(hojeIso());
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (isOpen) {
+      setData(hojeIso());
+      setError("");
+    }
+  }, [isOpen]);
+  if (!viagem) return null;
+  const submit = async (e) => {
+    e.preventDefault();
+    setError("");
+    try {
+      await mutation.mutateAsync({ method: "POST", url: `/viagens/${viagem.id}/recebimento`, data: { recebido_em: data } });
+      toast.success("Frete marcado como recebido");
+      onClose();
+    } catch (err) {
+      setError((await parseApiError(err)).message);
+    }
+  };
+  const valor = viagem.valor_frete != null
+    ? Number(viagem.valor_frete).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+    : "—";
+  return (
+    <Portal>
+      <Modal isOpen={isOpen} onClose={mutation.isPending ? undefined : onClose} title={`Receber frete da viagem nº ${viagem.numero}`} size="md">
+        <form onSubmit={submit} className="space-y-4">
+          {error ? <Alert type="error" message={error} /> : null}
+          <p className="text-sm text-text-secondary">
+            {viagem.cliente_nome ? `${viagem.cliente_nome} · ` : ""}
+            <span className="font-semibold tabular-nums text-text-primary">{valor}</span>
+          </p>
+          <FormField
+            label="Data do recebimento"
+            name="recebido_em"
+            type="date"
+            value={data}
+            max={hojeIso()}
+            onChange={(e) => setData(e.target.value)}
+            required
+          />
+          <ModalActions onCancel={onClose} busy={mutation.isPending} submitLabel="Marcar como recebido" disabled={!data} />
+        </form>
+      </Modal>
+    </Portal>
+  );
+}
+
+RecebimentoFreteModal.propTypes = { viagem: PropTypes.object, isOpen: PropTypes.bool, onClose: PropTypes.func.isRequired };

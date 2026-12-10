@@ -2,13 +2,16 @@ import { catchAsync } from "../utils/catchAsync.js";
 import { requireTenantId } from "../utils/tenant.js";
 import { ViagemService } from "../services/viagens/ViagemService.js";
 import {
+  aReceberQuerySchema,
   cancelViagemSchema,
   createViagemSchema,
   deleteDespesaSchema,
   deleteViagemSchema,
+  desfazerRecebimentoSchema,
   despesaSchema,
   finishViagemSchema,
   listViagensQuerySchema,
+  recebimentoFreteSchema,
   resumoViagensQuerySchema,
   startViagemSchema,
   updateDespesaSchema,
@@ -40,6 +43,23 @@ export const viagensController = {
   relatorio: catchAsync(async (req, res) => {
     const q = resumoViagensQuerySchema.parse(req.query);
     res.json({ success: true, data: await ViagemService.relatorio(requireTenantId(req), actor(req), q) });
+  }),
+
+  aReceber: catchAsync(async (req, res) => {
+    const q = aReceberQuerySchema.parse(req.query);
+    res.json({ success: true, data: await ViagemService.aReceber(requireTenantId(req), actor(req), q) });
+  }),
+
+  registrarRecebimento: catchAsync(async (req, res) => {
+    const body = recebimentoFreteSchema.parse(req.body || {});
+    const data = await ViagemService.registrarRecebimento(requireTenantId(req), actor(req), id(req), body);
+    res.json({ success: true, data, message: "Frete marcado como recebido" });
+  }),
+
+  desfazerRecebimento: catchAsync(async (req, res) => {
+    const body = desfazerRecebimentoSchema.parse(req.body || {});
+    const data = await ViagemService.desfazerRecebimento(requireTenantId(req), actor(req), id(req), body);
+    res.json({ success: true, data, message: "Recebimento desfeito" });
   }),
 
   get: catchAsync(async (req, res) => {

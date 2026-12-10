@@ -144,3 +144,31 @@ export function assertEncerramentoValido({ saida_em, km_inicial }, { chegada_em,
     );
   }
 }
+
+/** Coluna DATE do Postgres (meia-noite UTC) → "AAAA-MM-DD". */
+export function diaIso(d) {
+  if (!d) return null;
+  return new Date(d).toISOString().slice(0, 10);
+}
+
+/**
+ * Situação do frete da viagem para o contas a receber.
+ * null quando não há o que receber (sem frete ou viagem cancelada).
+ * @param {{ status: string, valor_frete: unknown, frete_vencimento?: Date|null, frete_recebido_em?: Date|null }} v
+ * @param {string} hoje "AAAA-MM-DD" no fuso de Brasília
+ */
+export function situacaoFrete(v, hoje) {
+  const valor = v.valor_frete == null ? 0 : Number(v.valor_frete);
+  if (v.status === "cancelada" || !(valor > 0)) return null;
+  if (v.frete_recebido_em) return "recebido";
+  const venc = diaIso(v.frete_vencimento);
+  if (!venc) return "sem_vencimento";
+  return venc < hoje ? "vencido" : "a_vencer";
+}
+
+/** Dias de atraso (positivo) ou que faltam (negativo) em relação a hoje. */
+export function diasAtraso(vencimento, hoje) {
+  const venc = diaIso(vencimento);
+  if (!venc) return null;
+  return Math.round((Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${venc}T00:00:00Z`)) / 86_400_000);
+}

@@ -363,3 +363,86 @@ test("viagens: carga, frete, lucro, relatório por cliente e exclusão", { skip 
     await cleanupTenant(A.tid);
   }
 });
+
+test("viagens: fretes a receber por cliente, recebimento e liberação por plano", { skip }, async () => {
+  const stamp = Date.now().toString(36);
+  const A = await setupTenant(stamp, "r");
+  try {
+    const H = A.auth.authHeader;
+    const dia = (delta) => {
+      const d = new Date(Date.now() + delta * 86_400_000);
+      return d.toISOString().slice(0, 10);
+    };
+    const nova = (extra) =>
+      request(app).post("/api/viagens").set(H).send({
+        caminhao_id: A.caminhao.id, motorista_id: A.motorista.id, saida_em: new Date(Date.now() + 86_400_000),
+        origem: "Cascavel - PR", destino: "Paranaguá - PR", km_inicial: 1000, iniciar: false, ...extra,
+      });
+
+    const vencida = await nova({ cliente_nome: "Cooperativa Agro", valor_frete: 5000, frete_vencimento: dia(-10) });
+    assert.equal(vencida.status, 201, vencida.body?.error);
+    assert.equal(vencida.body.data.frete_vencimento, dia(-10));
+    assert.equal(vencida.body.data.frete_situacao, "vencido");
+    const aVencer = await nova({ cliente_nome: "cooperativa agro", valor_frete: 3000, frete_vencimento: dia(5) });
+    assert.equal(aVencer.body.data.frete_situacao, "a_vencer");
+    const semVenc = await nova({ cliente_nome: "Moinho Sul", valor_frete: 2000 });
+    const cancelada = await nova({ cliente_nome: "Moinho Sul", valor_frete: 9999 });
+    await request(app).post(`/api/viagens/${cancelada.body.data.id}/cancelar`).set(H).send({ motivo: "Cliente desistiu" });
+    await nova({ cliente_nome: "Sem frete" });
+
+    let r = await request(app).get("/api/viagens/a-receber").set(H);
+    assert.equal(r.status, 200, r.body?.error);
+    assert.deepEqual(
+      { ...r.body.data.totais },
+      { a_receber: 10000, vencido: 5000, a_vencer: 3000, sem_vencimento: 2000, qtd: 3, qtd_vencidas: 1 },
+    );
+    const coop = r.body.data.clientes[0];
+    assert.equal(coop.qtd, 2, "agrupa o cliente sem diferenciar maiúsculas");
+    assert.equal(coop.vencido, 5000);
+    assert.equal(coop.maior_atraso_dias, 10);
+    assert.equal(coop.proximo_vencimento, dia(5));
+
+    const filtrado = await request(app).get("/api/viagens/a-receber?situacao=vencido").set(H);
+    assert.deepEqual(filtrado.body.data.viagens.map((v) => v.id), [vencida.body.data.id]);
+
+    // Vencimento combinado depois da entrega não pede motivo.
+    const venc = await request(app).patch(`/api/viagens/${semVenc.body.data.id}`).set(H).send({ frete_vencimento: dia(15) });
+    assert.equal(venc.status, 200, venc.body?.error);
+
+    const futuro = await request(app).post(`/api/viagens/${vencida.body.data.id}/recebimento`).set(H).send({ recebido_em: dia(3) });
+    assert.equal(futuro.status, 400);
+    const rec = await request(app).post(`/api/viagens/${vencida.body.data.id}/recebimento`).set(H).send({ recebido_em: dia(0) });
+    assert.equal(rec.status, 200, rec.body?.error);
+    assert.equal(rec.body.data.frete_situacao, "recebido");
+    r = await request(app).get("/api/viagens/a-receber").set(H);
+    assert.equal(r.body.data.totais.a_receber, 5000);
+    assert.equal(r.body.data.totais.vencido, 0);
+    assert.equal(r.body.data.recebido_30d.valor, 5000);
+
+    const semMotivo = await request(app).delete(`/api/viagens/${vencida.body.data.id}/recebimento`).set(H).send({});
+    assert.equal(semMotivo.status, 400);
+    const desfaz = await request(app).delete(`/api/viagens/${vencida.body.data.id}/recebimento`).set(H).send({ motivo: "Cheque devolvido" });
+    assert.equal(desfaz.status, 200, desfaz.body?.error);
+    assert.equal(desfaz.body.data.frete_situacao, "vencido");
+    const hist = await request(app).get(`/api/viagens/${vencida.body.data.id}/historico`).set(H);
+    const acoes = hist.body.data.map((h) => h.acao);
+    assert.ok(acoes.includes("frete_recebido") && acoes.includes("recebimento_desfeito"));
+
+    // Sem viagens.financeiro: bloqueado.
+    const operador = await userWith(A.auth, stamp, "rop", "operator", ["viagens.read", "viagens.create"]);
+    assert.equal((await request(app).get("/api/viagens/a-receber").set(operador.authHeader)).status, 403);
+
+    // Plano Gestão Pro não tem o módulo; Gestão Total tem.
+    await prisma.tenants.update({
+      where: { id: A.tid },
+      data: { billing_exempt: false, plan: "fiscal", subscription_status: "active", features: {} },
+    });
+    const pro = await request(app).get("/api/viagens/a-receber").set(H);
+    assert.equal(pro.status, 403);
+    assert.equal(pro.body.feature, "fretes_receber");
+    await prisma.tenants.update({ where: { id: A.tid }, data: { plan: "complete" } });
+    assert.equal((await request(app).get("/api/viagens/a-receber").set(H)).status, 200);
+  } finally {
+    await cleanupTenant(A.tid);
+  }
+});

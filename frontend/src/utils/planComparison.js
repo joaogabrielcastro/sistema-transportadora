@@ -180,6 +180,12 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
+        label: "Fretes a receber por cliente (vencidos e a vencer)",
+        starter: false,
+        fiscal: false,
+        complete: true,
+      },
+      {
         label: "Exportação PDF / planilha",
         starter: true,
         fiscal: true,

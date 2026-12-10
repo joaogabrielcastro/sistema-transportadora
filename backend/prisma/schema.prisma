@@ -1513,6 +1513,8 @@ model viagens {
   carga_peso_kg            Decimal?           @db.Decimal(12, 2)
   /// Quanto a empresa recebe pela viagem. Lucro = frete - despesas da viagem.
   valor_frete              Decimal?           @db.Decimal(12, 2)
+  frete_vencimento         DateTime?          @db.Date
+  frete_recebido_em        DateTime?          @db.Date
   saida_em                 DateTime           @db.Timestamptz(6)
   chegada_em               DateTime?          @db.Timestamptz(6)
   km_inicial               Int
@@ -1543,6 +1545,7 @@ model viagens {
   @@unique([tenant_id, numero])
   @@index([tenant_id, status])
   @@index([tenant_id, cliente_nome])
+  @@index([tenant_id, frete_recebido_em])
   @@index([tenant_id, saida_em])
   @@index([caminhao_id, saida_em])
   @@index([motorista_id, saida_em])

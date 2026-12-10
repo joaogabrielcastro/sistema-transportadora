@@ -50,6 +50,7 @@ const Empresa = lazy(() => import("./Pages/Empresa.jsx"));
 const Motoristas = lazy(() => import("./Pages/Motoristas.jsx"));
 const Viagens = lazy(() => import("./Pages/viagens/Viagens.jsx"));
 const ViagemDetail = lazy(() => import("./Pages/viagens/ViagemDetail.jsx"));
+const FretesReceber = lazy(() => import("./Pages/viagens/FretesReceber.jsx"));
 const Documentos = lazy(() => import("./Pages/Documentos.jsx"));
 const Auditoria = lazy(() => import("./Pages/Auditoria.jsx"));
 const TelemetriaMonitoramento = lazy(
@@ -183,6 +184,16 @@ function AppRoutes() {
             <GuardedRoute permission={PERMISSIONS.VIAGENS_READ}>
               <Viagens />
             </GuardedRoute>
+          }
+        />
+        <Route
+          path="/fretes-a-receber"
+          element={
+            <FeatureRoute feature="fretes_receber">
+              <GuardedRoute permission={PERMISSIONS.VIAGENS_FINANCEIRO}>
+                <FretesReceber />
+              </GuardedRoute>
+            </FeatureRoute>
           }
         />
         <Route

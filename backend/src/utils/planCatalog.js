@@ -64,6 +64,7 @@ export const PLAN_CATALOG = Object.freeze([
     highlights: [
       "Até 100 caminhões e 20 usuários",
       "Tudo do Gestão Pro",
+      "Fretes a receber por cliente, com vencidos",
       "Suporte prioritário por WhatsApp",
       "Treinamento da equipe",
       "Emissão com até 5 CNPJs (várias empresas)",

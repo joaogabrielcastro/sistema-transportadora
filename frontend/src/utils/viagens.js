@@ -18,7 +18,34 @@ export const HISTORICO_LABEL = Object.freeze({
   despesa_registrada: "Despesa registrada",
   despesa_editada: "Despesa alterada",
   despesa_excluida: "Despesa excluída",
+  frete_recebido: "Frete recebido",
+  recebimento_desfeito: "Recebimento desfeito",
 });
+
+/** Situação do frete no contas a receber. */
+export const FRETE_SITUACAO = Object.freeze({
+  vencido: { label: "Vencido", cls: "bg-red-50 text-red-700 ring-red-200" },
+  a_vencer: { label: "A vencer", cls: "bg-amber-50 text-amber-800 ring-amber-200" },
+  sem_vencimento: { label: "Sem vencimento", cls: "bg-slate-100 text-slate-700 ring-slate-200" },
+  recebido: { label: "Recebido", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+});
+
+/** "AAAA-MM-DD" (ou ISO de coluna DATE) → "dd/mm/aaaa", sem mudar o dia pelo fuso. */
+export function fmtDia(v) {
+  if (!v) return "—";
+  const [a, m, d] = String(v).slice(0, 10).split("-");
+  return a && m && d ? `${d}/${m}/${a}` : String(v);
+}
+
+/** Hoje no fuso de Brasília, "AAAA-MM-DD". */
+export function hojeIso(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
 
 export const CAMPO_LABEL = Object.freeze({
   caminhao: "Caminhão",
@@ -52,6 +79,8 @@ export const CAMPO_LABEL = Object.freeze({
   valor_frete: "Valor do frete",
   lucro: "Lucro",
   margem_pct: "Margem",
+  frete_vencimento: "Vencimento do frete",
+  frete_recebido_em: "Frete recebido em",
 });
 
 /** "32.000 kg" ou "32,5 t" para cargas grandes. */
@@ -130,6 +159,7 @@ export function formatHistoricoValor(campo, v) {
   if (["saida_em", "chegada_em", "registrado_em"].includes(campo)) return fmtDataHora(v);
   if (["km_inicial", "km_final", "km_percorrido", "km_registro"].includes(campo)) return fmtKm(v);
   if (["valor", "total_despesas", "valor_frete", "lucro"].includes(campo)) return fmtMoney(v);
+  if (campo === "frete_vencimento" || campo === "frete_recebido_em") return fmtDia(v);
   if (campo === "carga_peso_kg") return fmtPeso(v);
   if (campo === "margem_pct") return fmtPct(v);
   if (campo === "custo_por_km") return fmtCustoKm(v);

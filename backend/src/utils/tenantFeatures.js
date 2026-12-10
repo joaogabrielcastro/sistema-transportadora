@@ -11,6 +11,7 @@ export const PLANS = Object.freeze({
 // Gestão (starter) só emite com o adicional fiscal pago (features.adicional_fiscal).
 // Gestão Pro e Gestão Total abrem o módulo; a operação ainda precisa
 // cadastrar empresa fiscal e certificado. Ordem de coleta não entra em plano.
+// `fretes_receber` (contas a receber dos fretes): Gestão Total e isentos.
 // `telemetria` é adicional: nenhum plano libera automaticamente.
 // Liga via tenants.features.telemetria = true (isento ou add-on comercial).
 export const PLAN_FEATURES = Object.freeze({
@@ -19,6 +20,7 @@ export const PLAN_FEATURES = Object.freeze({
     notas_estoque: false,
     transporte_fiscal: false,
     telemetria: false,
+    fretes_receber: false,
   }),
   /** Legado — não vendido; ordem de coleta não é liberada via plano. */
   ops: Object.freeze({
@@ -26,12 +28,14 @@ export const PLAN_FEATURES = Object.freeze({
     notas_estoque: false,
     transporte_fiscal: false,
     telemetria: false,
+    fretes_receber: false,
   }),
   fiscal: Object.freeze({
     ordem_coleta: false,
     notas_estoque: true,
     transporte_fiscal: true,
     telemetria: false,
+    fretes_receber: false,
   }),
   /** Pacote top — mesmos módulos públicos (sem ordem de coleta). */
   complete: Object.freeze({
@@ -39,6 +43,7 @@ export const PLAN_FEATURES = Object.freeze({
     notas_estoque: true,
     transporte_fiscal: true,
     telemetria: false,
+    fretes_receber: true,
   }),
 });
 
@@ -57,6 +62,7 @@ export const ABROTTO_FEATURES = Object.freeze({
   notas_estoque: false,
   transporte_fiscal: false,
   telemetria: false,
+  fretes_receber: true,
 });
 
 /** Isentos genéricos (sem módulos premium). */
@@ -65,6 +71,7 @@ export const DEFAULT_TENANT_FEATURES = Object.freeze({
   notas_estoque: false,
   transporte_fiscal: false,
   telemetria: false,
+  fretes_receber: true,
 });
 
 export const TRANS_MOTIN_FEATURES = Object.freeze({
@@ -72,6 +79,7 @@ export const TRANS_MOTIN_FEATURES = Object.freeze({
   notas_estoque: true,
   transporte_fiscal: false,
   telemetria: false,
+  fretes_receber: true,
 });
 
 export const TRANS_MOTIN_SLUG = "trans-motin";
@@ -152,6 +160,10 @@ function mergeFeatureOverrides(base, raw) {
     // Add-on: JSON pode ligar mesmo com base do plano em false.
     telemetria:
       typeof raw.telemetria === "boolean" ? raw.telemetria : base.telemetria ?? false,
+    fretes_receber:
+      typeof raw.fretes_receber === "boolean"
+        ? raw.fretes_receber
+        : base.fretes_receber ?? false,
   };
 }
 
@@ -180,6 +192,8 @@ function clampCommercialFeaturesToPlan(planFeatures, merged, raw, plan) {
     transporte_fiscal: addon
       ? true
       : Boolean(planFeatures.transporte_fiscal && merged.transporte_fiscal),
+    // Fretes a receber: só no Gestão Total (JSON pode desligar, não ligar).
+    fretes_receber: Boolean(planFeatures.fretes_receber && merged.fretes_receber),
   };
 }
 

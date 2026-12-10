@@ -13,7 +13,8 @@ export const PLANS = Object.freeze({
 // cadastrar empresa fiscal e certificado. Ordem de coleta não entra em plano.
 // `fretes_receber` (contas a receber dos fretes): Gestão Total e isentos.
 // `pacote_contador` (zip mensal para a contabilidade): Gestão Pro, Gestão Total e isentos.
-// `contas_pagar` (contas a pagar e parcelas): Gestão Pro, Gestão Total e isentos.
+// `contas_pagar` (contas a pagar e parcelas): escondido. Nenhum plano libera;
+// liga por empresa via tenants.features.contas_pagar = true (como a telemetria).
 // `ranking_motoristas`: Gestão Total e isentos (precisa também da telemetria).
 // `telemetria` é adicional: nenhum plano libera automaticamente.
 // Liga via tenants.features.telemetria = true (isento ou add-on comercial).
@@ -46,7 +47,7 @@ export const PLAN_FEATURES = Object.freeze({
     telemetria: false,
     fretes_receber: false,
     pacote_contador: true,
-    contas_pagar: true,
+    contas_pagar: false,
     ranking_motoristas: false,
   }),
   /** Pacote top — mesmos módulos públicos (sem ordem de coleta). */
@@ -57,7 +58,7 @@ export const PLAN_FEATURES = Object.freeze({
     telemetria: false,
     fretes_receber: true,
     pacote_contador: true,
-    contas_pagar: true,
+    contas_pagar: false,
     ranking_motoristas: true,
   }),
 });
@@ -79,7 +80,7 @@ export const ABROTTO_FEATURES = Object.freeze({
   telemetria: false,
   fretes_receber: true,
   pacote_contador: true,
-  contas_pagar: true,
+  contas_pagar: false,
   ranking_motoristas: true,
 });
 
@@ -91,7 +92,7 @@ export const DEFAULT_TENANT_FEATURES = Object.freeze({
   telemetria: false,
   fretes_receber: true,
   pacote_contador: true,
-  contas_pagar: true,
+  contas_pagar: false,
   ranking_motoristas: true,
 });
 
@@ -102,7 +103,7 @@ export const TRANS_MOTIN_FEATURES = Object.freeze({
   telemetria: false,
   fretes_receber: true,
   pacote_contador: true,
-  contas_pagar: true,
+  contas_pagar: false,
   ranking_motoristas: true,
 });
 
@@ -232,7 +233,6 @@ function clampCommercialFeaturesToPlan(planFeatures, merged, raw, plan) {
     fretes_receber: Boolean(planFeatures.fretes_receber && merged.fretes_receber),
     pacote_contador: Boolean(planFeatures.pacote_contador && merged.pacote_contador),
     ranking_motoristas: Boolean(planFeatures.ranking_motoristas && merged.ranking_motoristas),
-    contas_pagar: Boolean(planFeatures.contas_pagar && merged.contas_pagar),
   };
 }
 

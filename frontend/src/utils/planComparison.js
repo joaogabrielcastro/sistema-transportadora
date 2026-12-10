@@ -192,12 +192,6 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
-        label: "Contas a pagar (boletos, parcelas e vencimentos)",
-        starter: false,
-        fiscal: true,
-        complete: true,
-      },
-      {
         label: "Pacote mensal para o contador (XML de CT-e/MDF-e e gastos)",
         starter: false,
         fiscal: true,

@@ -43,7 +43,7 @@ export function FeatureRoute({ feature, children }) {
             : feature === "ranking_motoristas"
               ? "O ranking de motoristas faz parte do plano Gestão Total, junto com a telemetria."
               : feature === "contas_pagar"
-              ? "Contas a pagar faz parte dos planos Gestão Pro e Gestão Total: boletos, parcelas e o que vence nos próximos dias."
+              ? "Contas a pagar é liberado sob pedido. Fale com o suporte ATrack para ativar nesta empresa."
               : feature === "fretes_receber"
               ? "Fretes a receber faz parte do plano Gestão Total: acompanhe quanto cada cliente deve e o que já venceu."
               : "Faça upgrade do plano ou peça ao administrador para liberar o módulo na assinatura."

@@ -15,7 +15,7 @@ async function setup(stamp, label, opts = {}) {
     slug: `cp-${label}-${stamp}`,
     email: `cp-${label}-${stamp}@saas.test`,
     nome: `Contas ${label}`,
-    features: { ordem_coleta: false, notas_estoque: false },
+    features: { ordem_coleta: false, notas_estoque: false, contas_pagar: true },
     ...opts,
   });
   const auth = await loginWithCredentials(app, admin.email, admin.password);
@@ -30,7 +30,10 @@ test("contas a pagar: parcelas, pagar, desfazer, isolamento e plano", { skip }, 
   const stamp = Date.now().toString(36);
   const A = await setup(stamp, "a");
   const B = await setup(stamp, "b");
-  const C = await setup(stamp, "c", { billingExempt: false, plan: "starter" });
+  // Escondido por padrão: empresa sem o liga-desliga não acessa.
+  const C = await setup(stamp, "c", { features: { ordem_coleta: false } });
+  // Ligado por empresa vale também em empresa cobrada (como a telemetria).
+  const D = await setup(stamp, "d", { billingExempt: false, plan: "starter", subscriptionStatus: "active" });
   const tipo = (await prisma.tipos_gastos.findFirst({ select: { id: true } }))
     ?? (await prisma.tipos_gastos.create({ data: { nome_tipo: `Teste ${stamp}` } }));
   try {
@@ -97,9 +100,10 @@ test("contas a pagar: parcelas, pagar, desfazer, isolamento e plano", { skip }, 
     // Sugestão de fornecedores.
     assert.deepEqual((await request(app).get("/api/contas-pagar/fornecedores").set(H)).body.data, ["Banco Volvo"]);
 
-    // Plano Gestão (starter) não tem contas a pagar.
+    // Sem contas_pagar ligado na empresa: bloqueado.
     assert.equal((await request(app).get("/api/contas-pagar").set(C.auth.authHeader)).status, 403);
+    assert.equal((await request(app).get("/api/contas-pagar").set(D.auth.authHeader)).status, 200);
   } finally {
-    for (const t of [A, B, C]) await cleanupTenant(t.tid);
+    for (const t of [A, B, C, D]) await cleanupTenant(t.tid);
   }
 });

@@ -48,7 +48,6 @@ export const PLAN_CATALOG = Object.freeze([
       "Tudo do Gestão",
       "CT-e, MDF-e, contrato de frete com CIOT e averbação",
       "NF-e e estoque de peças",
-      "Contas a pagar com parcelas e vencimentos",
       "Pacote mensal para o contador (XML e gastos)",
       "Importamos sua planilha de veículos e gastos",
       "Suporte por WhatsApp",

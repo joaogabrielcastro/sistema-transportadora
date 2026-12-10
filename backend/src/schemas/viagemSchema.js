@@ -20,6 +20,8 @@ const pesoOpcional = z.preprocess(
 /** Cliente, carga e frete: iguais na criação e na edição. */
 const cargaFrete = {
   cliente_nome: textoOpcional(160),
+  /** Cliente cadastrado. Sem ele, o nome digitado encontra ou cadastra o cliente. */
+  cliente_id: z.preprocess(vazioViraNulo, idPositivo.nullable().optional()),
   carga_descricao: textoOpcional(160),
   carga_peso_kg: pesoOpcional,
   valor_frete: dinheiroOpcional,

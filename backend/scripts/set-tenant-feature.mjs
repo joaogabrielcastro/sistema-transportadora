@@ -26,6 +26,10 @@ const ALLOWED = new Set([
   "ordem_coleta",
   "notas_estoque",
   "transporte_fiscal",
+  "fretes_receber",
+  "pacote_contador",
+  "ranking_motoristas",
+  "contas_pagar",
 ]);
 
 async function main() {

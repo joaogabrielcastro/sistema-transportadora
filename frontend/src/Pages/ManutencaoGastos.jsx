@@ -230,25 +230,39 @@ const RegistroForm = ({
     </FormSection>
   ) : null;
 
+  const TIPOS_REGISTRO = [
+    { value: "gasto", titulo: "Gasto", desc: "Combustível, pedágio, multa, peças avulsas…" },
+    { value: "manutencao", titulo: "Manutenção", desc: "Oficina, peças, troca de óleo, revisão" },
+  ];
   const campoTipo = (
-    <FormField
-      label="Tipo de Registro"
-      type="select"
-      name="tipo"
-      value={form.tipo}
-      onChange={onTipoChange}
-      required
-      options={[
-        { value: "gasto", label: "Gasto financeiro" },
-        { value: "manutencao", label: "Manutenção / serviço" },
-      ]}
-      helperText={
-        isManutencao
-          ? "Use para troca de óleo, revisão, oficina — com lembrete de próxima troca."
-          : "Combustível, pedágio, multa, peças avulsas e demais despesas."
-      }
-      className="mb-0 sm:col-span-2 lg:col-span-3"
-    />
+    <fieldset className="sm:col-span-2 lg:col-span-3">
+      <legend className="mb-1.5 block text-sm font-medium text-text-primary">O que você vai lançar?</legend>
+      <div role="radiogroup" aria-label="O que você vai lançar?" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {TIPOS_REGISTRO.map((t) => {
+          const ativo = form.tipo === t.value;
+          return (
+            <button
+              key={t.value}
+              type="button"
+              role="radio"
+              aria-checked={ativo}
+              onClick={() => onTipoChange({ target: { name: "tipo", value: t.value } })}
+              className={`rounded-lg border px-3 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+                ativo
+                  ? "border-secondary bg-secondary/5 ring-1 ring-secondary"
+                  : "border-border bg-white hover:border-secondary/50"
+              }`}
+            >
+              <span className="block text-sm font-semibold text-text-primary">{t.titulo}</span>
+              <span className="block text-xs text-text-secondary">{t.desc}</span>
+            </button>
+          );
+        })}
+      </div>
+      {isManutencao ? (
+        <p className="mt-1.5 text-xs text-text-secondary">Inclui lembrete da próxima troca.</p>
+      ) : null}
+    </fieldset>
   );
 
   const campoCaminhao = (
@@ -444,7 +458,7 @@ const RegistroForm = ({
                 onChange={onChange}
                 required
                 options={tipoGastoOptions}
-                helperText='Serviços de oficina (óleo, freios) use "Manutenção / serviço" acima.'
+                helperText='Serviços de oficina (óleo, freios) use "Manutenção" acima.'
                 className="mb-0"
               />
               {campoValor}

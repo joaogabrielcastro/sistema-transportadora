@@ -6,6 +6,7 @@ import {
   recalculateKmAtual,
 } from "./KmCaminhaoService.js";
 import { EstoqueService } from "./NotaFiscalService.js";
+import { dataLocalBrasil } from "./viagens/viagemRules.js";
 
 const assertCaminhaoPertenceAoTenant = async (tenantId, caminhaoId) => {
   const caminhao = await caminhoesModel.getById(tenantId, caminhaoId);
@@ -118,6 +119,12 @@ export class GastoService {
     }
     if (rest.motorista_id) {
       await assertMotoristaPertenceAoTenant(tenantId, rest.motorista_id);
+    }
+
+    // Contas a pagar: o dia do pagamento acompanha o status.
+    if (rest.status_pagamento !== undefined) {
+      if (rest.status_pagamento !== "pago") rest.pago_em = null;
+      else if (!existing.pago_em) rest.pago_em = new Date(`${dataLocalBrasil(new Date())}T00:00:00Z`);
     }
 
     const parsedId = Number(id);

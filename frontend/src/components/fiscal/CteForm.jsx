@@ -31,6 +31,7 @@ import {
 import {
   chave44Valida,
   documentoInfDocValido,
+  empresaEmissoraEmUso,
   empresaFiscalSemCrt,
   exigeGrupoIbsCbs,
   mostrarDifalCte,
@@ -40,6 +41,7 @@ import {
 } from "../../utils/fiscalForms.js";
 import { aplicarNfesCte } from "../../utils/cteFromNfe.js";
 import NfeXmlDrop from "./NfeXmlDrop.jsx";
+import EmpresaEmissoraSelect from "./EmpresaEmissoraSelect.jsx";
 
 function nowLocalInput() {
   const d = new Date();
@@ -513,11 +515,13 @@ ParticipanteFields.propTypes = {
   tomador: PropTypes.bool,
 };
 
+const SEM_EMPRESAS = [];
+
 /**
  * Formulário de emissão de CT-e Normal (tipo "0"). Complemento de Valores (1) e
  * Substituto (3) têm formulários próprios na aba "Emitidos" (CteReferenciaModal).
- * `fiscal_empresa_id` não é pedido: o backend resolve a única empresa fiscal
- * ativa do tenant.
+ * `fiscal_empresa_id` só é pedido com mais de um CNPJ ativo
+ * (EmpresaEmissoraSelect); com um só, o backend resolve a única ativa.
  *
  * `empresaFiscal` (somente leitura, vinda de GET /fiscal/empresas) é usada
  * apenas para ler o `crt` da empresa emissora: decidir se o grupo IBS/CBS
@@ -536,10 +540,20 @@ export default function CteForm({
   onSaveDraft,
   onSimular,
   initialPayload = null,
-  empresaFiscal = null,
+  empresaFiscal: empresaFiscalPadrao = null,
+  empresasFiscais = SEM_EMPRESAS,
   empresaFiscalCarregada = false,
 }) {
   const { post } = useApiMutation();
+  const [empresaEmissoraId, setEmpresaEmissoraId] = useState(
+    initialPayload?.fiscal_empresa_id != null ? String(initialPayload.fiscal_empresa_id) : "",
+  );
+  const emissora = useMemo(
+    () => empresaEmissoraEmUso(empresasFiscais, empresaEmissoraId, empresaFiscalPadrao),
+    [empresasFiscais, empresaEmissoraId, empresaFiscalPadrao],
+  );
+  const empresaFiscal = emissora.empresa;
+  const faltaEmissora = emissora.precisaEscolher && !empresaFiscal;
   const inicial = formFromPayload(initialPayload);
   const [form, setForm] = useState(inicial.form);
   const [documentos, setDocumentos] = useState(inicial.documentos);
@@ -639,7 +653,7 @@ export default function CteForm({
 
   // --- item 1.1: bloqueio por CRT ausente / visibilidade do grupo IBS/CBS ---
   const bloqueioCrt =
-    empresaFiscalCarregada && empresaFiscalSemCrt(empresaFiscal);
+    empresaFiscalCarregada && !faltaEmissora && empresaFiscalSemCrt(empresaFiscal);
   const mostrarIbsCbs = exigeGrupoIbsCbs(
     empresaFiscal?.crt,
     form.dt_emissao || undefined,
@@ -1003,6 +1017,8 @@ export default function CteForm({
     if (ciotDigits) payload.ciot = ciotDigits;
     if (form.contrato_frete_id)
       payload.contrato_frete_id = Number(form.contrato_frete_id);
+    if (emissora.precisaEscolher && empresaFiscal?.id)
+      payload.fiscal_empresa_id = Number(empresaFiscal.id);
 
     return payload;
   };
@@ -1034,6 +1050,7 @@ export default function CteForm({
     form.cliente_id && form.cfop.trim() && form.natureza_operacao.trim();
   const emitirDesabilitado =
     !camposBaseOk ||
+    faltaEmissora ||
     bloqueioCrt ||
     documentosConflitam ||
     misturaTipos ||
@@ -1047,6 +1064,12 @@ export default function CteForm({
   return (
     <Card className="p-6">
       <form onSubmit={handleSubmit} className="space-y-4">
+        <EmpresaEmissoraSelect
+          empresas={emissora.ativas}
+          value={empresaEmissoraId}
+          onChange={setEmpresaEmissoraId}
+          disabled={submitting || savingDraft}
+        />
         {bloqueioCrt && (
           <Alert
             type="error"
@@ -2090,6 +2113,7 @@ CteForm.propTypes = {
   initialPayload: PropTypes.object,
   /** Empresa fiscal emissora ativa (somente leitura) — usada só para ler o CRT. */
   empresaFiscal: PropTypes.object,
+  empresasFiscais: PropTypes.array,
   /** true quando a consulta de empresas fiscais já retornou (sucesso). */
   empresaFiscalCarregada: PropTypes.bool,
 };

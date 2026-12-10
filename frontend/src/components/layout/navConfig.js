@@ -41,9 +41,18 @@ export const NAV_SECTIONS = [
     label: "Operação",
     items: [
       { path: "/viagens", label: "Viagens", icon: "route", permission: PERMISSIONS.VIAGENS_READ, keywords: "viagem operacao saida destino despesas motorista frete" },
-      { path: "/fretes-a-receber", label: "Fretes a receber", icon: "money", feature: "fretes_receber", permission: PERMISSIONS.VIAGENS_FINANCEIRO, keywords: "contas a receber cliente vencido pagamento cobranca financeiro" },
       { path: "/manutencao-gastos", label: "Manutenção e gastos", icon: "wrench", permission: PERMISSIONS.GASTOS_READ, keywords: "despesas combustivel abastecimento multas pedagio checklist" },
       { path: "/relatorios", label: "Relatórios", icon: "chart", permission: PERMISSIONS.REPORTS_READ, keywords: "custo por km indicadores exportar" },
+      {
+        id: "clientes-financeiro",
+        label: "Clientes e cobranças",
+        icon: "users",
+        children: [
+          { path: "/clientes", label: "Clientes", permission: PERMISSIONS.CLIENTES_READ, keywords: "cliente tomador embarcador contratante cnpj cadastro" },
+          { path: "/fretes-a-receber", label: "Fretes a receber", feature: "fretes_receber", permission: PERMISSIONS.VIAGENS_FINANCEIRO, keywords: "contas a receber cliente vencido pagamento cobranca financeiro" },
+          { path: "/contas-a-pagar", label: "Contas a pagar", feature: "contas_pagar", permission: PERMISSIONS.GASTOS_READ, keywords: "contas a pagar boleto parcela fornecedor vencimento financeiro pagamento" },
+        ],
+      },
       { path: "/ordem-coleta", label: "Ordem de coleta", icon: "clipboard", feature: "ordem_coleta", permission: PERMISSIONS.ORDEM_SEND, keywords: "coleta envio" },
       { path: "/notas-estoque", label: "Notas e estoque", icon: "box", feature: "notas_estoque", permission: PERMISSIONS.NOTAS_READ, keywords: "nfe xml produtos pecas" },
     ],
@@ -57,9 +66,16 @@ export const NAV_SECTIONS = [
       { path: "/telemetria/historico", label: "Histórico", icon: "clock", permission: PERMISSIONS.TELEMETRY_READ, keywords: "rotas trajetos" },
       { path: "/telemetria/conducao", label: "Condução", icon: "gauge", permission: PERMISSIONS.TELEMETRY_READ, keywords: "frenagem brusca aceleracao excesso velocidade motorista comportamento" },
       { path: "/telemetria/ranking", label: "Ranking de motoristas", icon: "users", feature: "ranking_motoristas", permission: PERMISSIONS.TELEMETRY_READ, keywords: "melhor motorista nota pontuacao economia consumo" },
-      { path: "/telemetria/dispositivos", label: "Dispositivos", icon: "device", permission: PERMISSIONS.TELEMETRY_READ, keywords: "rastreadores imei" },
-      { path: "/telemetria/geocercas", label: "Geocercas", icon: "map", permission: PERMISSIONS.TELEMETRY_READ, keywords: "cercas areas" },
-      { path: "/telemetria/config", label: "Ajustes", icon: "cog", permission: PERMISSIONS.TELEMETRY_READ, keywords: "telemetria plano retencao equipamentos" },
+      {
+        id: "telemetria-config",
+        label: "Configurar",
+        icon: "cog",
+        children: [
+          { path: "/telemetria/dispositivos", label: "Dispositivos", permission: PERMISSIONS.TELEMETRY_READ, keywords: "rastreadores imei" },
+          { path: "/telemetria/geocercas", label: "Geocercas", permission: PERMISSIONS.TELEMETRY_READ, keywords: "cercas areas" },
+          { path: "/telemetria/config", label: "Ajustes", permission: PERMISSIONS.TELEMETRY_READ, keywords: "telemetria plano retencao equipamentos" },
+        ],
+      },
     ],
   },
   {
@@ -70,8 +86,15 @@ export const NAV_SECTIONS = [
       { path: "/fiscal/cte", label: "CT-e", icon: "document", permission: PERMISSIONS.CTE_READ, keywords: "conhecimento transporte" },
       { path: "/fiscal/mdfe", label: "MDF-e", icon: "route", permission: PERMISSIONS.MDFE_READ, keywords: "manifesto" },
       { path: "/fiscal/contratos-frete", label: "Contrato de frete", icon: "pencil", permission: PERMISSIONS.CIOT_READ, keywords: "ciot" },
-      { path: "/fiscal/empresas", label: "Empresa fiscal", icon: "building", anyPermission: FISCAL_ADMIN, keywords: "certificado cnpj emitente" },
-      { path: "/fiscal/seguro", label: "Seguro e averbação", icon: "shield", anyPermission: FISCAL_ADMIN, keywords: "averbacao seguradora" },
+      {
+        id: "fiscal-config",
+        label: "Configurar",
+        icon: "cog",
+        children: [
+          { path: "/fiscal/empresas", label: "Empresa fiscal", anyPermission: FISCAL_ADMIN, keywords: "certificado cnpj emitente" },
+          { path: "/fiscal/seguro", label: "Seguro e averbação", anyPermission: FISCAL_ADMIN, keywords: "averbacao seguradora" },
+        ],
+      },
     ],
   },
   {
@@ -113,6 +136,10 @@ export function visibleNavSections(user) {
         )
         .filter((item) =>
           item.children ? item.children.length > 0 : canSeeNavItem(user, item),
+        )
+        // Grupo com um único item visível vira link direto (ex.: só Clientes).
+        .map((item) =>
+          item.children?.length === 1 ? { ...item.children[0], icon: item.icon } : item,
         ),
     }))
     .filter((section) => section.items.length > 0);
@@ -157,6 +184,9 @@ const PAGE_TITLES = [
   ["/pneus/atribuir", "Instalar pneus", "Frota"],
   ["/pneu/editar/", "Editar pneu", "Frota"],
   ["/pneus", "Pneus em uso", "Frota"],
+  ["/contas-a-pagar", "Contas a pagar", "Operação"],
+  ["/clientes/", "Cliente", "Operação"],
+  ["/clientes", "Clientes", "Operação"],
   ["/viagens/", "Viagem", "Operação"],
   ["/viagens", "Viagens", "Operação"],
   ["/manutencao-gastos", "Manutenção e gastos", "Operação"],

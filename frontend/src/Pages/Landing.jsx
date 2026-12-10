@@ -154,6 +154,7 @@ const MODULE_GROUPS = [
     items: [
       "Viagens com cliente, carga, valor do frete e lucro",
       "Despesas lançadas na estrada e custo por km",
+      "Cadastro de clientes com prazo de pagamento",
       "Fretes a receber por cliente, com vencidos (Gestão Total)",
       "Manutenção, checklist e gastos por veículo",
       "Relatórios de custo com exportação em PDF e Excel",

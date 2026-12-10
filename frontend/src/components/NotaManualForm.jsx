@@ -319,7 +319,7 @@ export default function NotaManualForm({
             placeholder="Selecione a filial"
             required
             error={empresaErro || undefined}
-            helperText={empresaErro ? undefined : "Solofino, Colombocal ou Transmotin."}
+            helperText={empresaErro ? undefined : "Filial que recebeu a nota."}
           />
           <SearchableSelect
             label="Veículo (opcional)"

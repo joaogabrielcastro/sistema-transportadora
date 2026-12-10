@@ -7,6 +7,7 @@ import { PERMISSIONS } from "../../utils/permissions.js";
 import { syncKmFromRegistro } from "../KmCaminhaoService.js";
 import { AuditService } from "../AuditService.js";
 import { ObjectStorage } from "../ObjectStorage.js";
+import { ClienteService } from "../clientes/ClienteService.js";
 import {
   VIAGENS_ROOT,
   ensureUploadDirs,
@@ -107,6 +108,7 @@ function presentViagem(v, totals, vis) {
       : null,
     origem: v.origem,
     destino: v.destino,
+    cliente_id: v.cliente_id ?? null,
     cliente_nome: v.cliente_nome ?? null,
     carga_descricao: v.carga_descricao ?? null,
     carga_peso_kg: num(v.carga_peso_kg),
@@ -388,6 +390,7 @@ export class ViagemService {
     try {
       created = await prisma.$transaction(async (tx) => {
         const numero = await nextNumero(tx, tenantId);
+        const cliente = await ClienteService.resolverParaViagem(tx, tenantId, body);
         const v = await tx.viagens.create({
           data: {
             tenant_id: Number(tenantId),
@@ -401,7 +404,8 @@ export class ViagemService {
             saida_em: body.saida_em,
             km_inicial: body.km_inicial,
             observacoes: body.observacoes ?? null,
-            cliente_nome: body.cliente_nome ?? null,
+            cliente_id: cliente?.cliente_id ?? null,
+            cliente_nome: cliente?.cliente_nome ?? null,
             carga_descricao: body.carga_descricao ?? null,
             carga_peso_kg: body.carga_peso_kg ?? null,
             valor_frete: body.valor_frete ?? null,
@@ -547,6 +551,19 @@ export class ViagemService {
     if (v.status !== "planejada" && patch.saida_em) assertNotFuture(patch.saida_em, "A saída");
     if (patch.chegada_em) assertNotFuture(patch.chegada_em, "A chegada");
     assertEncerramentoValido(merged, merged);
+
+    const cliente = await ClienteService.resolverParaViagem(prisma, tenantId, {
+      cliente_id: changes.cliente_id,
+      cliente_nome: changes.cliente_nome,
+    });
+    if (cliente) {
+      patch.cliente_nome = cliente.cliente_nome;
+      if (cliente.cliente_id !== v.cliente_id) {
+        patch.cliente_id = cliente.cliente_id;
+        // Mesmo nome, cadastro diferente: registra a troca no histórico.
+        if (cliente.cliente_nome === v.cliente_nome) extra.cliente_id = { de: v.cliente_id ?? null, para: cliente.cliente_id };
+      }
+    }
 
     const alteracoes = {
       ...diffFields(v, patch, EDITABLE_FIELDS.filter((f) => f !== "caminhao_id" && f !== "motorista_id")),
@@ -777,12 +794,11 @@ export class ViagemService {
   static async sugestoes(tenantId) {
     const tid = Number(tenantId);
     const [clientes, cargas] = await Promise.all([
-      prisma.viagens.groupBy({
-        by: ["cliente_nome"],
-        where: { tenant_id: tid, cliente_nome: { not: null } },
-        _max: { saida_em: true },
-        orderBy: { _max: { saida_em: "desc" } },
-        take: 50,
+      prisma.fiscal_clientes.findMany({
+        where: { tenant_id: tid, ativo: true },
+        orderBy: { atualizado_em: "desc" },
+        take: 300,
+        select: { id: true, razao_social: true, nome_fantasia: true, prazo_pagamento_dias: true },
       }),
       prisma.viagens.groupBy({
         by: ["carga_descricao"],
@@ -793,7 +809,13 @@ export class ViagemService {
       }),
     ]);
     return {
-      clientes: clientes.map((r) => r.cliente_nome).filter(Boolean),
+      clientes: clientes.map((c) => c.nome_fantasia?.trim() || c.razao_social),
+      /** Cadastro de clientes: id, nome e prazo de pagamento (sugere o vencimento). */
+      clientes_cadastro: clientes.map((c) => ({
+        id: c.id,
+        nome: c.nome_fantasia?.trim() || c.razao_social,
+        prazo_pagamento_dias: c.prazo_pagamento_dias ?? null,
+      })),
       cargas: cargas.map((r) => r.carga_descricao).filter(Boolean),
     };
   }

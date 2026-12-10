@@ -30,8 +30,10 @@ export function parseNumberInputValue(input, opts = {}) {
   const maxDecimals = opts.maxDecimals ?? null;
   if (input == null) return "";
 
-  const raw = String(input).trim();
+  let raw = String(input).trim();
   if (!raw) return "";
+  // Texto vindo do próprio campo (exibição pt-BR): "." é sempre milhar e "," é decimal.
+  if (opts.groupingDots) raw = raw.replace(/\./g, "");
 
   // 0 casas = inteiro (senão o "." de milhar exibido seria relido como decimal).
   const allowDecimal = maxDecimals != null && maxDecimals > 0;
@@ -152,4 +154,36 @@ export function formatNumberInputDisplay(value, opts = {}) {
     }
   }
   return out;
+}
+
+/**
+ * Converte uma edição feita no campo (texto exibido antes → texto novo) no valor cru.
+ *
+ * Como a exibição usa "." de milhar, digitar ou apagar um caractere num valor como
+ * "2.214" não pode fazer o "." virar decimal (o campo travava em "2,21").
+ * Regras para edições de um caractere (digitar/apagar):
+ * - o "." exibido é sempre milhar;
+ * - "." ou "," digitado vira a vírgula decimal (ignorado se já houver vírgula).
+ * Colar um valor inteiro (ex.: "1234.56") segue a leitura antiga, que reconhece o formato.
+ * @param {string} prevDisplay texto que o campo mostrava
+ * @param {string} nextText texto depois da edição
+ * @param {{ maxDecimals?: number|null }} [opts]
+ * @returns {string}
+ */
+export function parseNumberInputEdit(prevDisplay, nextText, opts = {}) {
+  const prev = String(prevDisplay ?? "");
+  let next = String(nextText ?? "");
+  const allowDecimal = opts.maxDecimals != null && opts.maxDecimals > 0;
+  const umCaractere = Math.abs(next.length - prev.length) <= 1;
+  if (!umCaractere) return parseNumberInputValue(next, opts);
+
+  if (allowDecimal && next.length === prev.length + 1) {
+    let i = 0;
+    while (i < prev.length && prev[i] === next[i]) i += 1;
+    const typed = next[i];
+    if (typed === "." || typed === ",") {
+      next = prev.includes(",") ? prev : `${next.slice(0, i)},${next.slice(i + 1)}`;
+    }
+  }
+  return parseNumberInputValue(next, { ...opts, groupingDots: true });
 }

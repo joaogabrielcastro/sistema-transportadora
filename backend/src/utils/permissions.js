@@ -35,6 +35,9 @@ export const PERMISSIONS = Object.freeze({
   // Valores de gastos da frota (lista, consumo). Todo perfil tem por padrão;
   // o admin pode revogar por usuário (ex.: motorista sem acesso a valores).
   GASTOS_READ: "gastos.read",
+  // Cadastro de clientes (quem contrata o frete). Base de viagens e CT-e.
+  CLIENTES_READ: "clientes.read",
+  CLIENTES_WRITE: "clientes.write",
   // Controle de viagens e operações.
   VIAGENS_READ: "viagens.read",
   VIAGENS_CREATE: "viagens.create",
@@ -71,6 +74,8 @@ export const CONFIGURABLE_PERMISSIONS = Object.freeze([
   PERMISSIONS.VIAGENS_REPORTS,
   PERMISSIONS.GASTOS_READ,
   PERMISSIONS.REPORTS_READ,
+  PERMISSIONS.CLIENTES_READ,
+  PERMISSIONS.CLIENTES_WRITE,
 ]);
 
 const VIAGENS_ALL = [
@@ -106,6 +111,8 @@ const OPERATOR_PERMS = [
   PERMISSIONS.TELEMETRY_READ,
   PERMISSIONS.TELEMETRY_WRITE,
   PERMISSIONS.GASTOS_READ,
+  PERMISSIONS.CLIENTES_READ,
+  PERMISSIONS.CLIENTES_WRITE,
   ...VIAGENS_ALL,
 ];
 
@@ -125,6 +132,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     PERMISSIONS.VIAGENS_DESPESAS_READ,
     PERMISSIONS.VIAGENS_FINANCEIRO,
     PERMISSIONS.VIAGENS_REPORTS,
+    PERMISSIONS.CLIENTES_READ,
   ],
 });
 

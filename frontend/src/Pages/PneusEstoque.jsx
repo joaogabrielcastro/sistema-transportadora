@@ -20,6 +20,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { PERMISSIONS, userHasPermission } from "../utils/permissions.js";
 
+/** Teto por linha: cada unidade vira um pneu cadastrado. */
+const QTD_MAX_PNEUS = 200;
+
 const ESTOQUE_PAGE_SIZE = 20;
 
 const PneusEstoque = () => {
@@ -77,8 +80,8 @@ const PneusEstoque = () => {
     ),
     observacao: z.string().optional().nullable(),
     quantidade: z.preprocess(
-      (v) => Number(v),
-      z.number().int().positive("Quantidade deve ser no mínimo 1").default(1),
+      (v) => (v === "" || v == null ? 1 : Number(v)),
+      z.number().int().positive("Quantidade deve ser no mínimo 1").max(QTD_MAX_PNEUS, `No máximo ${QTD_MAX_PNEUS} pneus por vez`).default(1),
     ),
   });
 
@@ -295,7 +298,8 @@ const PneusEstoque = () => {
                       name="quantidade"
                       type="number"
                       min="1"
-                      value={line.quantidade || 1}
+                      max={QTD_MAX_PNEUS}
+                      value={line.quantidade ?? ""}
                       onChange={(e) =>
                         handleBulkFieldChange(
                           line.id,

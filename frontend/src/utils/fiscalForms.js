@@ -112,6 +112,23 @@ export function empresaFiscalSemCrt(empresa) {
  * a primeira ativa, ou a primeira da lista, ou null.
  * @param {Array<{ativo?: boolean}>} lista
  */
+export function empresasFiscaisAtivas(lista) {
+  if (!Array.isArray(lista)) return [];
+  return lista.filter((e) => e && e.ativo !== false);
+}
+
+/**
+ * Com mais de um CNPJ ativo o usuário escolhe o emissor; com um só, vale a
+ * empresa padrão (a única ativa). Devolve a empresa em uso (ou null quando
+ * ainda falta escolher) e se a escolha é necessária.
+ */
+export function empresaEmissoraEmUso(lista, escolhidaId, padrao = null) {
+  const ativas = empresasFiscaisAtivas(lista);
+  if (ativas.length < 2) return { empresa: padrao, precisaEscolher: false, ativas };
+  const empresa = ativas.find((e) => String(e.id) === String(escolhidaId ?? "")) ?? null;
+  return { empresa, precisaEscolher: true, ativas };
+}
+
 export function resolverEmpresaFiscalAtiva(lista) {
   if (!Array.isArray(lista) || lista.length === 0) return null;
   return lista.find((e) => e && e.ativo !== false) ?? lista[0] ?? null;

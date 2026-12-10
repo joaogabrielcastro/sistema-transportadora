@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  empresaEmissoraEmUso,
   chave44Valida,
   regimeSimplesNacional,
   exigeGrupoIbsCbs,
@@ -212,5 +213,26 @@ describe("pendenciasImpostoRegimeNormal (Lucro Real / Presumido)", () => {
   it("antes de 05/01/2026 só o ICMS é cobrado", () => {
     const p = pendenciasImpostoRegimeNormal({ crt: 3, dtEmissao: "2025-12-20T10:00:00-03:00", icms: { cst: "41" } });
     assert.deepEqual(p, { icms: [], ibscbs: [] });
+  });
+});
+
+describe("CNPJ emissor", () => {
+  const lista = [
+    { id: 1, ativo: true, cnpj: "11" },
+    { id: 2, ativo: true, cnpj: "22" },
+    { id: 3, ativo: false, cnpj: "33" },
+  ];
+  it("um só CNPJ ativo: usa o padrão e não pede escolha", () => {
+    const r = empresaEmissoraEmUso([lista[0], lista[2]], "", lista[0]);
+    assert.equal(r.precisaEscolher, false);
+    assert.equal(r.empresa.id, 1);
+  });
+  it("dois ativos: pede escolha e ignora o inativo", () => {
+    const r = empresaEmissoraEmUso(lista, "", lista[0]);
+    assert.equal(r.precisaEscolher, true);
+    assert.equal(r.empresa, null);
+    assert.deepEqual(r.ativas.map((e) => e.id), [1, 2]);
+    assert.equal(empresaEmissoraEmUso(lista, "2", lista[0]).empresa.id, 2);
+    assert.equal(empresaEmissoraEmUso(lista, "3", lista[0]).empresa, null);
   });
 });

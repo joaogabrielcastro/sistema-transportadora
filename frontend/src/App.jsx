@@ -51,6 +51,9 @@ const Motoristas = lazy(() => import("./Pages/Motoristas.jsx"));
 const Viagens = lazy(() => import("./Pages/viagens/Viagens.jsx"));
 const ViagemDetail = lazy(() => import("./Pages/viagens/ViagemDetail.jsx"));
 const FretesReceber = lazy(() => import("./Pages/viagens/FretesReceber.jsx"));
+const Clientes = lazy(() => import("./Pages/clientes/Clientes.jsx"));
+const ContasPagar = lazy(() => import("./Pages/financeiro/ContasPagar.jsx"));
+const ClienteDetalhe = lazy(() => import("./Pages/clientes/ClienteDetalhe.jsx"));
 const Documentos = lazy(() => import("./Pages/Documentos.jsx"));
 const Auditoria = lazy(() => import("./Pages/Auditoria.jsx"));
 const TelemetriaMonitoramento = lazy(
@@ -187,6 +190,32 @@ function AppRoutes() {
             <GuardedRoute permission={PERMISSIONS.VIAGENS_READ}>
               <Viagens />
             </GuardedRoute>
+          }
+        />
+        <Route
+          path="/clientes"
+          element={
+            <GuardedRoute permission={PERMISSIONS.CLIENTES_READ}>
+              <Clientes />
+            </GuardedRoute>
+          }
+        />
+        <Route
+          path="/clientes/:id"
+          element={
+            <GuardedRoute permission={PERMISSIONS.CLIENTES_READ}>
+              <ClienteDetalhe />
+            </GuardedRoute>
+          }
+        />
+        <Route
+          path="/contas-a-pagar"
+          element={
+            <FeatureRoute feature="contas_pagar">
+              <GuardedRoute permission={PERMISSIONS.GASTOS_READ}>
+                <ContasPagar />
+              </GuardedRoute>
+            </FeatureRoute>
           }
         />
         <Route

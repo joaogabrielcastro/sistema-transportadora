@@ -14,7 +14,8 @@ import { findOwnedOr404 } from "./fiscalShared.js";
  */
 export class FiscalClienteService {
   static async list(tenantId, { q } = {}) {
-    const where = { tenant_id: Number(tenantId) };
+    // Tomador do CT-e precisa de CNPJ/CPF; clientes desativados ficam de fora.
+    const where = { tenant_id: Number(tenantId), ativo: true, cnpj_cpf: { not: null } };
     if (q && String(q).trim().length >= 2) {
       const term = String(q).trim();
       where.OR = [
@@ -41,6 +42,21 @@ export class FiscalClienteService {
 
   static async create(tenantId, body) {
     const data = fiscalClienteSchema.parse(body);
+    // Cliente já cadastrado só com o nome (ex.: vindo das viagens): completa o CNPJ/CPF.
+    const semDocumento = await prisma.fiscal_clientes.findFirst({
+      where: {
+        tenant_id: Number(tenantId),
+        cnpj_cpf: null,
+        razao_social: { equals: data.razao_social, mode: "insensitive" },
+      },
+    });
+    if (semDocumento) {
+      const row = await prisma.fiscal_clientes.update({
+        where: { id: semDocumento.id },
+        data: { cnpj_cpf: data.cnpj_cpf, ativo: true },
+      });
+      return serializePrisma(row);
+    }
     const row = await prisma.fiscal_clientes.create({
       data: {
         tenant_id: Number(tenantId),

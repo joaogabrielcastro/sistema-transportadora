@@ -119,7 +119,7 @@ test.describe("Manutenção e Gastos", () => {
     // O formulário fica recolhido; abre pelo botão do cabeçalho.
     await page.getByRole("button", { name: "Novo lançamento" }).click();
     await expect(page.getByRole("heading", { name: "Novo lançamento" })).toBeVisible();
-    await expect(page.getByLabel("Tipo de Registro")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Gasto/ })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByLabel("Caminhão")).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Importar XML do posto" }),
@@ -151,7 +151,7 @@ test.describe("Manutenção e Gastos", () => {
     // Atalho "Registrar manutenção" já abre o formulário no tipo certo.
     await page.goto("/manutencao-gastos?novo=manutencao");
 
-    await expect(page.getByLabel("Tipo de Registro")).toHaveValue("manutencao");
+    await expect(page.getByRole("radio", { name: /^Manutenção/ })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByText("Caminhão, KM e data")).toBeVisible();
     await expect(page.getByText("Serviço e oficina")).toBeVisible();
     await expect(

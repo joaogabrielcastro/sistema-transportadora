@@ -5,7 +5,7 @@ import { FiscalFormSteps, FiscalFormStepNav } from "./FiscalFormSteps.jsx";
 import { formatCaminhaoOptions } from "../../utils/caminhaoOptions.js";
 import { CpfCnpjField, MoneyField } from "./FiscalFields.jsx";
 import { WEIGHT_CEILING_14_3 } from "../../utils/fiscalFieldMask.js";
-import { resolverEmpresaFiscalAtiva } from "../../utils/fiscalForms.js";
+import { empresasFiscaisAtivas, resolverEmpresaFiscalAtiva } from "../../utils/fiscalForms.js";
 import { buscarSugestaoContratoDoCte } from "../../hooks";
 import { parseApiError } from "../../lib/apiClient.js";
 import {
@@ -125,6 +125,24 @@ export default function CiotForm({
 
   const set = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }));
 
+  // Ao trocar o CNPJ emissor, o contratado acompanha (a transportadora declara
+  // o próprio transporte) — só quando ainda estava com os dados da anterior.
+  const trocarEmpresa = (id) => {
+    setForm((f) => {
+      const anterior = empresas.find((e) => String(e.id) === String(f.fiscal_empresa_id));
+      const nova = empresas.find((e) => String(e.id) === String(id));
+      const next = { ...f, fiscal_empresa_id: id };
+      if (nova) {
+        const digitos = (v) => String(v ?? "").replace(/\D/g, "");
+        if (!f.cpf_cnpj_contratado || digitos(f.cpf_cnpj_contratado) === digitos(anterior?.cnpj))
+          next.cpf_cnpj_contratado = nova.cnpj || "";
+        if (!f.rntrc_contratado || digitos(f.rntrc_contratado) === digitos(anterior?.rntrc))
+          next.rntrc_contratado = nova.rntrc || "";
+      }
+      return next;
+    });
+  };
+
   const empresaSelecionada = empresas.find(
     (e) => String(e.id) === String(form.fiscal_empresa_id),
   );
@@ -148,7 +166,7 @@ export default function CiotForm({
   );
   const empresaOptions = useMemo(
     () =>
-      empresas.map((e) => ({
+      (empresasFiscaisAtivas(empresas).length > 0 ? empresasFiscaisAtivas(empresas) : empresas).map((e) => ({
         value: String(e.id),
         label: `${e.razao_social || "Empresa"} — ${e.cnpj || ""}`.trim(),
       })),
@@ -319,7 +337,7 @@ export default function CiotForm({
                 label="Empresa fiscal (certificado)"
                 required
                 value={form.fiscal_empresa_id}
-                onChange={(v) => set("fiscal_empresa_id", v)}
+                onChange={trocarEmpresa}
                 options={empresaOptions}
                 placeholder="Selecione a empresa emissora"
                 helperText="Pela ANTT, a transportadora declara as viagens que ela mesma faz: este CNPJ é o contratado."

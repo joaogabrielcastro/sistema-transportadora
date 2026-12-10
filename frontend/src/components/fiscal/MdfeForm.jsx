@@ -4,7 +4,8 @@ import { Alert, Button, Card, FormField, SearchableSelect } from "../ui";
 import { FiscalFormSteps, FiscalFormStepNav } from "./FiscalFormSteps.jsx";
 import { formatCaminhaoOptions } from "../../utils/caminhaoOptions.js";
 import { useMdfeHerancaQuery, useReboquesPreviewQuery } from "../../hooks";
-import { mdfeExigeGruposAntt } from "../../utils/fiscalForms.js";
+import { empresaEmissoraEmUso, mdfeExigeGruposAntt } from "../../utils/fiscalForms.js";
+import EmpresaEmissoraSelect from "./EmpresaEmissoraSelect.jsx";
 import {
   ciotRegistradoNoContrato,
   numeroCiotDoContrato,
@@ -127,9 +128,11 @@ const num = (v) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+const SEM_EMPRESAS = [];
+
 /**
- * Formulário de emissão de MDF-e. Sem campo de `fiscal_empresa_id` — o backend
- * resolve a empresa fiscal ativa do tenant.
+ * Formulário de emissão de MDF-e. Com um só CNPJ ativo o backend resolve a
+ * empresa emissora; com mais de um, o usuário escolhe (EmpresaEmissoraSelect).
  *
  * Os grupos infANTT (2.2), prodPred (2.4) e a checagem de seguro (2.1) só são
  * exigidos na UI quando `tipo_emitente` é 1 ou 3 (prestador de serviço), mesmo
@@ -147,10 +150,18 @@ export default function MdfeForm({
   onSaveDraft,
   onSimular,
   initialPayload = null,
-  empresaFiscal = null,
+  empresaFiscal: empresaFiscalPadrao = null,
+  empresasFiscais = SEM_EMPRESAS,
 }) {
   const [form, setForm] = useState(emptyForm);
   const [cteIds, setCteIds] = useState([]);
+  const [empresaEmissoraId, setEmpresaEmissoraId] = useState("");
+  const emissora = useMemo(
+    () => empresaEmissoraEmUso(empresasFiscais, empresaEmissoraId, empresaFiscalPadrao),
+    [empresasFiscais, empresaEmissoraId, empresaFiscalPadrao],
+  );
+  const empresaFiscal = emissora.empresa;
+  const faltaEmissora = emissora.precisaEscolher && !empresaFiscal;
   const [municipiosCarrega, setMunicipiosCarrega] = useState([novoMunicipio()]);
   const [seguros, setSeguros] = useState([novoSeguro()]);
   // infMunDescarga (PARTE 5.1): município de descarga por CT-e selecionado.
@@ -197,11 +208,28 @@ export default function MdfeForm({
       antt_ciot: p.inf_antt?.ciot || f.antt_ciot,
     }));
     if (Array.isArray(p.cte_ids)) setCteIds(p.cte_ids);
+    if (p.fiscal_empresa_id != null) setEmpresaEmissoraId(String(p.fiscal_empresa_id));
     if (p.motorista_id) setModoCondutor("cadastrado");
     else if (condutor) setModoCondutor("manual");
   }, [initialPayload]);
 
   const set = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }));
+
+  // Com mais de um CNPJ ativo, o MDF-e sai do mesmo CNPJ dos CT-e escolhidos.
+  useEffect(() => {
+    if (!emissora.precisaEscolher || empresaEmissoraId || cteIds.length === 0) return;
+    const ids = new Set(
+      ctesVinculaveis
+        .filter((c) => cteIds.map(Number).includes(Number(c.id)))
+        .map((c) => c.fiscal_empresa_id)
+        .filter((v) => v != null)
+        .map(String),
+    );
+    if (ids.size === 1) {
+      const [unico] = ids;
+      if (emissora.ativas.some((e) => String(e.id) === unico)) setEmpresaEmissoraId(unico);
+    }
+  }, [cteIds, ctesVinculaveis, emissora.precisaEscolher, emissora.ativas, empresaEmissoraId]);
 
   const setMunicipio = (idx, campo, valor) =>
     setMunicipiosCarrega((ms) =>
@@ -543,6 +571,9 @@ export default function MdfeForm({
       };
     }
 
+    if (emissora.precisaEscolher && empresaFiscal?.id)
+      payload.fiscal_empresa_id = Number(empresaFiscal.id);
+
     return payload;
   };
 
@@ -554,6 +585,12 @@ export default function MdfeForm({
   return (
     <Card className="p-6">
       <form onSubmit={handleSubmit} className="space-y-4">
+        <EmpresaEmissoraSelect
+          empresas={emissora.ativas}
+          value={empresaEmissoraId}
+          onChange={setEmpresaEmissoraId}
+          disabled={submitting || savingDraft}
+        />
         {empresaFiscal && !empresaFiscal.certificado_senha_set && (
           <Alert
             type="warning"
@@ -1454,7 +1491,8 @@ export default function MdfeForm({
               (modoCondutor === "cadastrado" && !form.motorista_id) ||
               condutorManualInvalido ||
               anttPendente ||
-              prodPredPendente
+              prodPredPendente ||
+              faltaEmissora
             }
           >
             Emitir MDF-e
@@ -1480,4 +1518,5 @@ MdfeForm.propTypes = {
   onSimular: PropTypes.func,
   initialPayload: PropTypes.object,
   empresaFiscal: PropTypes.object,
+  empresasFiscais: PropTypes.array,
 };

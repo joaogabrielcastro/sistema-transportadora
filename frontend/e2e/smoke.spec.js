@@ -70,8 +70,9 @@ test.describe("Smoke", () => {
       page.getByRole("navigation", { name: "Menu principal" }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: /E2E/ })).toBeVisible();
-    await page.getByRole("button", { name: /Novo/ }).first().click();
-    await expect(page.getByRole("menuitem", { name: /Cadastrar veículo/ })).toBeVisible();
+    // A barra do topo saiu no computador; a busca rápida segue no atalho Ctrl+K.
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("dialog")).toBeVisible();
   });
 
   test("navega para ordem de coleta", async ({ page }) => {

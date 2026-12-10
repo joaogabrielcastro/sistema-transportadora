@@ -451,6 +451,7 @@ export default function FiscalCte() {
           onSimular={handleSimular}
           initialPayload={draftPayload}
           empresaFiscal={empresaFiscal}
+          empresasFiscais={empresasQuery.data}
           empresaFiscalCarregada={empresasQuery.isSuccess}
         />
       )}

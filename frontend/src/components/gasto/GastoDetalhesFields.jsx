@@ -94,7 +94,7 @@ export default function GastoDetalhesFields({
           value={empresa || ""}
           onChange={(e) => onChange?.({ empresa: e.target.value })}
           options={EMPRESA_FROTA_OPTIONS}
-          helperText="Solofino, Colombocal ou Transmotin."
+          helperText="Opcional."
           className="mb-0"
         />
       </div>

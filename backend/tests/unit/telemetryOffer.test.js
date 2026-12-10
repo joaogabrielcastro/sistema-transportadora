@@ -53,3 +53,14 @@ test("identifica assinatura de telemetria por metadata ou preço", () => {
   );
   assert.equal(isTelemetryStripeObject({ items: { data: [] } }, ""), false);
 });
+
+test("adicional fiscal: assinatura identificada por metadata ou preço", async () => {
+  const { FISCAL_ADDON, isFiscalAddonStripeObject } = await import("../../src/utils/telemetryOffer.js");
+  assert.equal(FISCAL_ADDON.mensalBrl, 149);
+  assert.equal(isFiscalAddonStripeObject({ metadata: { kind: "adicional_fiscal" } }, ""), true);
+  assert.equal(
+    isFiscalAddonStripeObject({ items: { data: [{ price: { id: "price_fiscal_addon" } }] } }, "price_fiscal_addon"),
+    true,
+  );
+  assert.equal(isFiscalAddonStripeObject({ metadata: { kind: "telemetria" } }, "price_x"), false);
+});

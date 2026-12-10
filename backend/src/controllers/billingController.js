@@ -68,6 +68,15 @@ export const billingController = {
     res.json({ success: true, data: result });
   }),
 
+  fiscalAddonCheckout: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    const result = await BillingService.createFiscalAddonCheckout({
+      tenantId,
+      email: req.context?.user?.email,
+    });
+    res.json({ success: true, data: result });
+  }),
+
   portal: catchAsync(async (req, res) => {
     const tenantId = requireTenantId(req);
     const result = await BillingService.createPortalSession(tenantId);

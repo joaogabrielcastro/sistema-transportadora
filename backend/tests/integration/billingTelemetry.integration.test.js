@@ -130,3 +130,73 @@ test("telemetria: só contrata quem tem plano ativo ou é isento", { skip }, asy
     await limpar(isenta.id);
   }
 });
+
+test("adicional fiscal: liga a emissão no Gestão e sobrevive à renovação", { skip }, async () => {
+  const { buildBillingPublic } = await import("../../src/utils/tenantFeatures.js");
+  const tenant = await novaEmpresa({ subscription_status: "active", plan: "starter" });
+  const sub = {
+    id: `sub_fiscal_${tenant.id}`,
+    customer: `cus_fiscal_${tenant.id}`,
+    status: "active",
+    metadata: { kind: "adicional_fiscal", tenantId: String(tenant.id) },
+    items: { data: [{ quantity: 1, price: { id: "price_fiscal_addon" } }] },
+  };
+  try {
+    let t = await prisma.tenants.findUnique({ where: { id: tenant.id } });
+    let st = BillingService.getFiscalAddonStatus(t);
+    assert.equal(st.ativo, false);
+    assert.equal(st.motivo, null, "Gestão com plano ativo pode contratar");
+    assert.equal(buildBillingPublic(t).features.transporte_fiscal, false);
+
+    await BillingService.applyFiscalAddonSubscription(sub);
+    t = await prisma.tenants.findUnique({ where: { id: tenant.id } });
+    assert.equal(t.fiscal_addon_status, "active");
+    assert.equal(buildBillingPublic(t).features.transporte_fiscal, true);
+    st = BillingService.getFiscalAddonStatus(t);
+    assert.equal(st.ativo, true);
+    assert.match(st.motivo, /já está contratado/);
+
+    // Renovação do plano Gestão mantém o adicional.
+    await BillingService.applySubscription({
+      id: `sub_plan_${tenant.id}`,
+      customer: `cus_fiscal_${tenant.id}`,
+      status: "active",
+      metadata: { tenantId: String(tenant.id), plan: "starter" },
+      items: { data: [{ price: { id: "price_test_starter" } }] },
+      trial_end: null,
+    });
+    t = await prisma.tenants.findUnique({ where: { id: tenant.id } });
+    assert.equal(buildBillingPublic(t).features.transporte_fiscal, true);
+
+    // Cancelado: deixa de emitir.
+    await BillingService.applyFiscalAddonSubscription({ ...sub, status: "canceled" });
+    t = await prisma.tenants.findUnique({ where: { id: tenant.id } });
+    assert.equal(buildBillingPublic(t).features.transporte_fiscal, false);
+    assert.equal(BillingService.getFiscalAddonStatus(t).status, null);
+  } finally {
+    await limpar(tenant.id);
+  }
+});
+
+test("adicional fiscal e telemetria: regras por plano", { skip }, async () => {
+  const pro = await novaEmpresa({ subscription_status: "active", plan: "fiscal" });
+  const total = await novaEmpresa({ subscription_status: "active", plan: "complete" });
+  const trial = await novaEmpresa();
+  try {
+    assert.match(BillingService.getFiscalAddonStatus(pro).motivo, /já inclui/);
+    assert.match(BillingService.getFiscalAddonStatus(trial).motivo, /Assine o plano Gestão/);
+    await assert.rejects(
+      () => BillingService.createFiscalAddonCheckout({ tenantId: pro.id }),
+      (err) => err.statusCode === 503,
+    );
+
+    const telTotal = await BillingService.getTelemetryStatus(total);
+    assert.equal(telTotal.offer.adesaoPorCaminhaoBrl, 250, "Gestão Total paga metade da adesão");
+    const telPro = await BillingService.getTelemetryStatus(pro);
+    assert.equal(telPro.offer.adesaoPorCaminhaoBrl, 500);
+  } finally {
+    await limpar(pro.id);
+    await limpar(total.id);
+    await limpar(trial.id);
+  }
+});

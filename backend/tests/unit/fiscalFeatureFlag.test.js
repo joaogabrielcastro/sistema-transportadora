@@ -95,3 +95,38 @@ describe("permissões fiscais", () => {
     assert.equal(hasPermission(perms, PERMISSIONS.CTE_WRITE), false);
   });
 });
+
+describe("adicional fiscal do plano Gestão", () => {
+  const base = { slug: "x", billingExempt: false };
+
+  it("Gestão sem adicional não emite", () => {
+    const f = resolveTenantFeatures({ ...base, plan: "starter", raw: {} });
+    assert.equal(f.transporte_fiscal, false);
+    assert.equal(f.notas_estoque, false);
+  });
+
+  it("Gestão com adicional emite CT-e/MDF-e, mas não ganha NF-e/estoque", () => {
+    const f = resolveTenantFeatures({ ...base, plan: "starter", raw: { adicional_fiscal: true } });
+    assert.equal(f.transporte_fiscal, true);
+    assert.equal(f.notas_estoque, false);
+  });
+
+  it("adicional vence o padrão do plano gravado no JSON", () => {
+    const f = resolveTenantFeatures({
+      ...base,
+      plan: "starter",
+      raw: { transporte_fiscal: false, adicional_fiscal: true },
+    });
+    assert.equal(f.transporte_fiscal, true);
+  });
+
+  it("adicional não libera nada fora do plano Gestão", () => {
+    const ops = resolveTenantFeatures({ ...base, plan: "ops", raw: { adicional_fiscal: true } });
+    assert.equal(ops.transporte_fiscal, false);
+  });
+
+  it("Gestão Pro continua com fiscal", () => {
+    const f = resolveTenantFeatures({ ...base, plan: "fiscal", raw: {} });
+    assert.equal(f.transporte_fiscal, true);
+  });
+});

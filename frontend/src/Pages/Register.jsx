@@ -140,7 +140,7 @@ export default function Register() {
 
             {selected.invalid && (
               <Alert type="warning" className="mb-5">
-                {PLAN_UNAVAILABLE_MESSAGE} O cadastro segue no trial Starter.
+                {PLAN_UNAVAILABLE_MESSAGE} O cadastro segue no teste do plano Gestão.
               </Alert>
             )}
 

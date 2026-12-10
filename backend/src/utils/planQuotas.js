@@ -2,18 +2,31 @@ import { AUTH_TOKEN_PURPOSE } from "./authTokens.js";
 
 /** Tetos por plano cobrado. `null` = ilimitado (tenants isentos). */
 export const PLAN_QUOTAS = Object.freeze({
-  starter: Object.freeze({ maxVehicles: 8, maxUsers: 2 }),
+  starter: Object.freeze({ maxVehicles: 5, maxUsers: 2 }),
   ops: Object.freeze({ maxVehicles: 40, maxUsers: 8 }),
   fiscal: Object.freeze({ maxVehicles: 40, maxUsers: 8 }),
   complete: Object.freeze({ maxVehicles: 100, maxUsers: 20 }),
 });
 
+/**
+ * Empresas cadastradas antes da mudança de dezembro/2026 mantêm o limite
+ * antigo do plano Gestão (8 veículos).
+ */
+export const STARTER_LEGACY_CUTOFF = new Date("2026-12-11T03:00:00.000Z");
+export const STARTER_LEGACY_MAX_VEHICLES = 8;
+
 const PLAN_LABEL = Object.freeze({
-  starter: "Starter",
+  starter: "Gestão",
   ops: "Ops",
-  fiscal: "Fiscal",
-  complete: "Completo",
+  fiscal: "Gestão Pro",
+  complete: "Gestão Total",
 });
+
+function isStarterLegacy(tenant) {
+  const created = tenant?.criado_em ?? tenant?.criadoEm;
+  if (!created) return false;
+  return new Date(created).getTime() < STARTER_LEGACY_CUTOFF.getTime();
+}
 
 export function isQuotaReached(used, limit) {
   if (limit == null) return false;
@@ -35,8 +48,12 @@ export function quotasForTenant(tenant) {
       ? tenant.plan
       : "starter";
   const q = PLAN_QUOTAS[plan];
+  const maxVehicles =
+    plan === "starter" && isStarterLegacy(tenant)
+      ? Math.max(q.maxVehicles, STARTER_LEGACY_MAX_VEHICLES)
+      : q.maxVehicles;
   return {
-    maxVehicles: q.maxVehicles,
+    maxVehicles,
     maxUsers: q.maxUsers,
     unlimited: false,
     plan,

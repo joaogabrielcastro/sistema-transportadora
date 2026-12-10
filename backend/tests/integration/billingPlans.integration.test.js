@@ -27,7 +27,7 @@ test("GET /api/billing/plans/:lid devolve o plano correto", async () => {
   const res = await request(app).get("/api/billing/plans/fiscal");
   assert.equal(res.status, 200);
   assert.equal(res.body.data.plan.lid, "fiscal");
-  assert.equal(res.body.data.plan.name, "Fiscal");
+  assert.equal(res.body.data.plan.name, "Gestão Pro");
 });
 
 test("GET /api/billing/plans/:lid rejeita plano inexistente", async () => {

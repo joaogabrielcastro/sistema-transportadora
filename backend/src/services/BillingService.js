@@ -15,9 +15,11 @@ import {
 } from "../utils/planCatalog.js";
 import { getQuotaUsage } from "../utils/planQuotas.js";
 import {
+  FISCAL_ADDON,
   TELEMETRY_ACTIVE_STATUSES,
   TELEMETRY_COMODATO,
   contractEndsAt,
+  isFiscalAddonStripeObject,
   isTelemetryStripeObject,
   mapTelemetryStatus,
 } from "../utils/telemetryOffer.js";
@@ -26,10 +28,44 @@ import { isMailConfigured, sendMail } from "../utils/mailer.js";
 /** Contrato de telemetria ainda vigente (bloqueia nova contratação). */
 const TELEMETRY_OPEN_STATUSES = [...TELEMETRY_ACTIVE_STATUSES, "pending"];
 
-function telemetryPricesConfigured() {
-  const { monthly, setup } = config.billing.telemetryPrices;
-  return Boolean(config.billing.enabled && monthly && setup);
+/**
+ * Preço da adesão da telemetria conforme o plano: Gestão Total paga metade.
+ * @param {object} tenant
+ */
+function telemetrySetupFor(tenant) {
+  const { setup, setupTotal } = config.billing.telemetryPrices;
+  if (tenant && !tenant.billing_exempt && tenant.plan === PLANS.complete) {
+    return { priceId: setupTotal, adesao: TELEMETRY_COMODATO.adesaoGestaoTotalBrl };
+  }
+  return { priceId: setup, adesao: TELEMETRY_COMODATO.adesaoPorCaminhaoBrl };
 }
+
+function telemetryPricesConfigured(tenant) {
+  const { monthly } = config.billing.telemetryPrices;
+  return Boolean(config.billing.enabled && monthly && telemetrySetupFor(tenant).priceId);
+}
+
+function fiscalAddonConfigured() {
+  return Boolean(config.billing.enabled && config.billing.fiscalAddonPrice);
+}
+
+/** Cancela no Stripe uma assinatura auxiliar (best-effort, não lança). */
+async function cancelStripeSubscriptionQuietly(subscriptionId, motivo) {
+  if (!subscriptionId || !config.billing.enabled) return;
+  try {
+    await getStripe().subscriptions.cancel(subscriptionId);
+    logger.info("Assinatura auxiliar cancelada", { subscriptionId, motivo });
+  } catch (err) {
+    logger.warn("Falha ao cancelar assinatura auxiliar", {
+      subscriptionId,
+      motivo,
+      error: err?.message,
+    });
+  }
+}
+
+/** Chaves de `features` contratadas à parte do plano (preservadas na renovação). */
+const ADDON_FEATURE_KEYS = ["telemetria", "adicional_fiscal"];
 
 function httpError(message, statusCode, code) {
   const err = new Error(message);
@@ -135,7 +171,132 @@ export class BillingService {
       }),
       stripeConfigured: config.billing.enabled,
       telemetry: await this.getTelemetryStatus(tenant),
+      fiscalAddon: this.getFiscalAddonStatus(tenant),
     };
+  }
+
+  /**
+   * Adicional fiscal do plano Gestão (CT-e, MDF-e, contrato de frete, CIOT).
+   * @param {object} tenant
+   */
+  static getFiscalAddonStatus(tenant) {
+    const status = tenant.fiscal_addon_status || null;
+    const ativo = TELEMETRY_ACTIVE_STATUSES.includes(status);
+    const elig = this.fiscalAddonEligibility(tenant);
+    return {
+      mensalBrl: FISCAL_ADDON.mensalBrl,
+      disponivel: fiscalAddonConfigured(),
+      status: status === "canceled" ? null : status,
+      ativo,
+      podeContratar: elig.ok && fiscalAddonConfigured(),
+      motivo: elig.ok ? null : elig.message,
+    };
+  }
+
+  static fiscalAddonEligibility(tenant) {
+    if (["active", "past_due", "pending"].includes(tenant.fiscal_addon_status)) {
+      return { ok: false, status: 409, code: "FISCAL_ADDON_ACTIVE", message: "O adicional fiscal já está contratado." };
+    }
+    if (tenant.billing_exempt) {
+      return { ok: false, status: 400, code: "FISCAL_ADDON_EXEMPT", message: "Para liberar a emissão fiscal, fale com o suporte." };
+    }
+    if (tenant.plan && tenant.plan !== PLANS.starter) {
+      return { ok: false, status: 400, code: "FISCAL_ADDON_INCLUDED", message: "Seu plano já inclui a emissão de CT-e e MDF-e." };
+    }
+    const st = tenant.subscription_status;
+    if (st !== "active" && st !== "past_due") {
+      return {
+        ok: false,
+        status: 400,
+        code: "FISCAL_ADDON_NEEDS_PLAN",
+        message: "Assine o plano Gestão antes de contratar o adicional fiscal.",
+      };
+    }
+    return { ok: true };
+  }
+
+  /** Checkout do adicional fiscal (assinatura mensal separada do plano). */
+  static async createFiscalAddonCheckout({ tenantId, email }) {
+    if (!fiscalAddonConfigured()) {
+      throw httpError(
+        "Contratação online do adicional fiscal indisponível. Defina STRIPE_PRICE_ADICIONAL_FISCAL.",
+        503,
+        "FISCAL_ADDON_PRICE_MISSING",
+      );
+    }
+    const tenant = await prisma.tenants.findUnique({ where: { id: Number(tenantId) } });
+    if (!tenant) throw httpError("Empresa não encontrada", 404);
+    const elig = this.fiscalAddonEligibility(tenant);
+    if (!elig.ok) throw httpError(elig.message, elig.status, elig.code);
+
+    const stripe = getStripe();
+    const customerId = await this.ensureStripeCustomer(tenant, email);
+    const base = config.billing.frontendUrl;
+    const metadata = { kind: "adicional_fiscal", tenantId: String(tenant.id) };
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      customer: customerId,
+      line_items: [{ price: config.billing.fiscalAddonPrice, quantity: 1 }],
+      success_url: `${base}/assinatura?fiscal=success`,
+      cancel_url: `${base}/assinatura?fiscal=cancel`,
+      client_reference_id: String(tenant.id),
+      metadata,
+      subscription_data: { metadata },
+    });
+    return { url: session.url, sessionId: session.id };
+  }
+
+  /**
+   * Liga/desliga o adicional fiscal a partir da assinatura Stripe.
+   * @param {import('stripe').Stripe.Subscription} subscription
+   */
+  static async applyFiscalAddonSubscription(subscription) {
+    let tenant = null;
+    if (subscription.metadata?.tenantId) {
+      tenant = await prisma.tenants.findUnique({
+        where: { id: Number(subscription.metadata.tenantId) },
+      });
+    }
+    if (!tenant && typeof subscription.customer === "string") {
+      tenant = await prisma.tenants.findFirst({
+        where: { stripe_customer_id: subscription.customer },
+      });
+    }
+    if (!tenant) {
+      logger.warn("Webhook Stripe: tenant não encontrado para adicional fiscal", {
+        subscriptionId: subscription.id,
+      });
+      return null;
+    }
+
+    const status = mapTelemetryStatus(subscription.status);
+    // Assinatura antiga cancelada depois de uma nova: não mexe na atual.
+    if (
+      tenant.fiscal_addon_subscription_id &&
+      tenant.fiscal_addon_subscription_id !== subscription.id &&
+      status === "canceled"
+    ) {
+      return tenant;
+    }
+
+    const features =
+      tenant.features && typeof tenant.features === "object" && !Array.isArray(tenant.features)
+        ? { ...tenant.features }
+        : {};
+    if (status !== "pending") {
+      features.adicional_fiscal = TELEMETRY_ACTIVE_STATUSES.includes(status);
+    }
+
+    const updated = await prisma.tenants.update({
+      where: { id: tenant.id },
+      data: {
+        fiscal_addon_subscription_id: subscription.id,
+        fiscal_addon_status: status,
+        features,
+      },
+    });
+    logger.info("Adicional fiscal aplicado", { tenantId: tenant.id, status });
+    return updated;
   }
 
   /**
@@ -160,10 +321,15 @@ export class BillingService {
         : null;
 
     const elig = this.telemetryEligibility(tenant, row);
+    const { adesao } = telemetrySetupFor(tenant);
     return {
-      offer: { ...TELEMETRY_COMODATO, disponivel: telemetryPricesConfigured() },
+      offer: {
+        ...TELEMETRY_COMODATO,
+        adesaoPorCaminhaoBrl: adesao,
+        disponivel: telemetryPricesConfigured(tenant),
+      },
       contrato,
-      podeContratar: elig.ok && telemetryPricesConfigured(),
+      podeContratar: elig.ok && telemetryPricesConfigured(tenant),
       motivo: elig.ok ? null : elig.message,
     };
   }
@@ -204,16 +370,16 @@ export class BillingService {
         "TELEMETRY_QTY",
       );
     }
-    if (!telemetryPricesConfigured()) {
+    const tenant = await prisma.tenants.findUnique({ where: { id: Number(tenantId) } });
+    if (!tenant) throw httpError("Empresa não encontrada", 404);
+
+    if (!telemetryPricesConfigured(tenant)) {
       throw httpError(
-        "Contratação online da telemetria indisponível. Defina STRIPE_PRICE_TELEMETRIA_MENSAL e STRIPE_PRICE_TELEMETRIA_ADESAO.",
+        "Contratação online da telemetria indisponível. Defina STRIPE_PRICE_TELEMETRIA_MENSAL, STRIPE_PRICE_TELEMETRIA_ADESAO e STRIPE_PRICE_TELEMETRIA_ADESAO_TOTAL.",
         503,
         "TELEMETRY_PRICES_MISSING",
       );
     }
-
-    const tenant = await prisma.tenants.findUnique({ where: { id: Number(tenantId) } });
-    if (!tenant) throw httpError("Empresa não encontrada", 404);
 
     const open = await prisma.telemetry_subscriptions.findFirst({
       where: {
@@ -229,12 +395,14 @@ export class BillingService {
     const stripe = getStripe();
     const customerId = await this.ensureStripeCustomer(tenant, email);
     const base = config.billing.frontendUrl;
-    const { monthly, setup } = config.billing.telemetryPrices;
+    const { monthly } = config.billing.telemetryPrices;
+    const { priceId: setup, adesao } = telemetrySetupFor(tenant);
     const metadata = {
       kind: "telemetria",
       modalidade: TELEMETRY_COMODATO.modalidade,
       tenantId: String(tenant.id),
       caminhoes: String(qtd),
+      adesao: String(adesao),
     };
 
     const session = await stripe.checkout.sessions.create({
@@ -296,7 +464,10 @@ export class BillingService {
       modalidade: TELEMETRY_COMODATO.modalidade,
       seat_limit: caminhoes,
       monthly_price: mensal,
-      setup_fee: TELEMETRY_COMODATO.adesaoPorCaminhaoBrl,
+      setup_fee:
+        Number(subscription.metadata?.adesao) ||
+        existing?.setup_fee ||
+        TELEMETRY_COMODATO.adesaoPorCaminhaoBrl,
       status,
       started_at: start,
       contract_ends_at: existing?.contract_ends_at ?? contractEndsAt(start),
@@ -597,8 +768,20 @@ export class BillingService {
         ? tenant.features
         : {};
     const planFeatures = featuresForPlan(plan);
-    if (typeof currentFeatures.telemetria === "boolean") {
-      planFeatures.telemetria = currentFeatures.telemetria;
+    for (const key of ADDON_FEATURE_KEYS) {
+      if (typeof currentFeatures[key] === "boolean") planFeatures[key] = currentFeatures[key];
+    }
+
+    // Subiu para um plano que já inclui o fiscal: o adicional deixa de ser cobrado.
+    if (
+      plan !== PLANS.starter &&
+      tenant.fiscal_addon_subscription_id &&
+      TELEMETRY_ACTIVE_STATUSES.includes(tenant.fiscal_addon_status)
+    ) {
+      await cancelStripeSubscriptionQuietly(
+        tenant.fiscal_addon_subscription_id,
+        "plano já inclui o fiscal",
+      );
     }
 
     const trialEnd = subscription.trial_end
@@ -646,6 +829,13 @@ export class BillingService {
       typeof session.subscription === "string"
         ? session.subscription
         : session.subscription?.id;
+
+    if (session.metadata?.kind === "adicional_fiscal") {
+      if (!subscriptionId) return null;
+      const sub = await stripe.subscriptions.retrieve(subscriptionId);
+      sub.metadata = { ...session.metadata, ...sub.metadata, tenantId: String(tenantId) };
+      return this.applyFiscalAddonSubscription(sub);
+    }
 
     if (session.metadata?.kind === "telemetria") {
       if (!subscriptionId) {
@@ -695,6 +885,13 @@ export class BillingService {
       ...subscription,
       status: "canceled",
     });
+    if (
+      updated?.fiscal_addon_subscription_id &&
+      TELEMETRY_ACTIVE_STATUSES.includes(updated.fiscal_addon_status)
+    ) {
+      // Sem plano, o adicional fiscal não faz sentido: cancela a cobrança.
+      await cancelStripeSubscriptionQuietly(updated.fiscal_addon_subscription_id, "plano cancelado");
+    }
     if (updated) {
       await prisma.tenants.update({
         where: { id: updated.id },
@@ -731,6 +928,8 @@ export class BillingService {
 
     const monthlyTelemetryPrice = config.billing.telemetryPrices.monthly;
     const isTelemetry = (obj) => isTelemetryStripeObject(obj, monthlyTelemetryPrice);
+    const isFiscalAddon = (obj) =>
+      isFiscalAddonStripeObject(obj, config.billing.fiscalAddonPrice);
 
     switch (event.type) {
       case "checkout.session.completed":
@@ -738,14 +937,18 @@ export class BillingService {
         break;
       case "customer.subscription.created":
       case "customer.subscription.updated":
-        if (isTelemetry(event.data.object)) {
+        if (isFiscalAddon(event.data.object)) {
+          await this.applyFiscalAddonSubscription(event.data.object);
+        } else if (isTelemetry(event.data.object)) {
           await this.applyTelemetrySubscription(event.data.object);
         } else {
           await this.applySubscription(event.data.object);
         }
         break;
       case "customer.subscription.deleted":
-        if (isTelemetry(event.data.object)) {
+        if (isFiscalAddon(event.data.object)) {
+          await this.applyFiscalAddonSubscription({ ...event.data.object, status: "canceled" });
+        } else if (isTelemetry(event.data.object)) {
           await this.applyTelemetrySubscription({ ...event.data.object, status: "canceled" });
         } else {
           await this.handleSubscriptionDeleted(event.data.object);
@@ -759,7 +962,9 @@ export class BillingService {
             : invoice.subscription?.id;
         if (subId) {
           const sub = await stripe.subscriptions.retrieve(subId);
-          if (isTelemetry(sub)) {
+          if (isFiscalAddon(sub)) {
+            await this.applyFiscalAddonSubscription(sub);
+          } else if (isTelemetry(sub)) {
             await this.applyTelemetrySubscription(sub);
           } else {
             await this.applySubscription(sub);

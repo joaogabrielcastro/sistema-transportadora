@@ -2,9 +2,9 @@
 export const COMPARE_PLAN_IDS = ["starter", "fiscal", "complete"];
 
 export const COMPARE_PLAN_HEADERS = {
-  starter: "Starter",
-  fiscal: "Fiscal",
-  complete: "Completo",
+  starter: "Gestão",
+  fiscal: "Gestão Pro",
+  complete: "Gestão Total",
 };
 
 /**
@@ -19,7 +19,7 @@ export const PLAN_COMPARE_SECTIONS = [
     rows: [
       {
         label: "Veículos na frota",
-        starter: "Até 8",
+        starter: "Até 5",
         fiscal: "Até 40",
         complete: "Até 100",
       },
@@ -121,31 +121,31 @@ export const PLAN_COMPARE_SECTIONS = [
       },
       {
         label: "Empresa fiscal e certificado",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
         label: "Emissão de CT-e",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
         label: "Emissão de MDF-e",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
         label: "Seguro / averbação",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
         label: "Contrato de frete",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
@@ -204,10 +204,34 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
-        label: "Teste de 5 dias (Starter)",
+        label: "Teste de 5 dias (Gestão)",
         starter: true,
         fiscal: false,
         complete: false,
+      },
+    ],
+  },
+  {
+    id: "servicos",
+    title: "Atendimento",
+    rows: [
+      {
+        label: "Importamos sua planilha de veículos e gastos",
+        starter: false,
+        fiscal: true,
+        complete: true,
+      },
+      {
+        label: "Suporte por WhatsApp",
+        starter: false,
+        fiscal: true,
+        complete: "Prioritário",
+      },
+      {
+        label: "Treinamento da equipe",
+        starter: false,
+        fiscal: false,
+        complete: true,
       },
     ],
   },
@@ -238,6 +262,12 @@ export const PLAN_COMPARE_SECTIONS = [
         starter: "R$ 150/mês",
         fiscal: "R$ 150/mês",
         complete: "R$ 150/mês",
+      },
+      {
+        label: "Adesão por caminhão (instalação)",
+        starter: "R$ 500",
+        fiscal: "R$ 500",
+        complete: "R$ 250",
       },
     ],
   },

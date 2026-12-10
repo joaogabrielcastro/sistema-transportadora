@@ -9,7 +9,7 @@ const HIGHLIGHTS = [
   "Condução: frenagens, acelerações, curvas e excesso de velocidade",
   "Consumo real (km/l) e alerta de queda de combustível",
   "Bloqueio remoto, identificação do motorista e dados do caminhão (FMS)",
-  "Contrata junto a qualquer plano: Starter, Fiscal ou Completo",
+  "Contrata junto a qualquer plano: Gestão, Gestão Pro ou Gestão Total",
 ];
 
 const T = TELEMETRY_COMODATO;

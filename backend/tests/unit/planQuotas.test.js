@@ -9,7 +9,7 @@ import {
 } from "../../src/utils/planQuotas.js";
 
 test("PLAN_QUOTAS: starter mais restrito que fiscal e complete", () => {
-  assert.equal(PLAN_QUOTAS.starter.maxVehicles, 8);
+  assert.equal(PLAN_QUOTAS.starter.maxVehicles, 5);
   assert.equal(PLAN_QUOTAS.starter.maxUsers, 2);
   assert.ok(PLAN_QUOTAS.fiscal.maxVehicles > PLAN_QUOTAS.starter.maxVehicles);
   assert.ok(PLAN_QUOTAS.complete.maxVehicles > PLAN_QUOTAS.fiscal.maxVehicles);
@@ -32,7 +32,7 @@ test("quotasForTenant: cobrado usa o plano (fallback starter)", () => {
     plan: "starter",
   });
   assert.equal(starter.unlimited, false);
-  assert.equal(starter.maxVehicles, 8);
+  assert.equal(starter.maxVehicles, 5);
   assert.equal(starter.maxUsers, 2);
 
   const unknown = quotasForTenant({ billing_exempt: false, plan: null });
@@ -56,7 +56,7 @@ test("planQuotaError é 403 com código de cota", () => {
   });
   assert.equal(err.statusCode, 403);
   assert.equal(err.code, "PLAN_QUOTA_EXCEEDED");
-  assert.match(err.message, /Starter/);
+  assert.match(err.message, /Gestão/);
   assert.equal(err.quota.limit, 15);
 });
 
@@ -73,9 +73,30 @@ test("getQuotaUsage soma usuários ativos + convites pendentes", async () => {
   });
   assert.equal(usage.unlimited, false);
   assert.equal(usage.vehicles.used, 12);
-  assert.equal(usage.vehicles.limit, 8);
+  assert.equal(usage.vehicles.limit, 5);
   assert.equal(usage.users.activeUsers, 2);
   assert.equal(usage.users.pendingInvites, 1);
   assert.equal(usage.users.used, 3);
   assert.equal(usage.users.limit, 2);
+});
+
+test("quotasForTenant: empresa antiga no Gestão mantém 8 veículos", () => {
+  const antiga = quotasForTenant({
+    billing_exempt: false,
+    plan: "starter",
+    criado_em: new Date("2026-11-01T12:00:00Z"),
+  });
+  assert.equal(antiga.maxVehicles, 8);
+  const nova = quotasForTenant({
+    billing_exempt: false,
+    plan: "starter",
+    criado_em: new Date("2026-12-12T12:00:00Z"),
+  });
+  assert.equal(nova.maxVehicles, 5);
+  const pro = quotasForTenant({
+    billing_exempt: false,
+    plan: "fiscal",
+    criado_em: new Date("2026-11-01T12:00:00Z"),
+  });
+  assert.equal(pro.maxVehicles, 40);
 });

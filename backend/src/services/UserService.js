@@ -78,7 +78,7 @@ export class UserService {
 
     const tenant = await prisma.tenants.findUnique({
       where: { id: Number(tenantId) },
-      select: { id: true, plan: true, billing_exempt: true },
+      select: { id: true, plan: true, billing_exempt: true, criado_em: true },
     });
     if (!tenant) {
       const err = new Error("Empresa não encontrada");
@@ -133,6 +133,7 @@ export class UserService {
         ativo: true,
         plan: true,
         billing_exempt: true,
+        criado_em: true,
       },
     });
     if (!tenant?.ativo) {
@@ -224,7 +225,7 @@ export class UserService {
     if (data.ativo === true && !existing.ativo) {
       const tenant = await prisma.tenants.findUnique({
         where: { id: Number(tenantId) },
-        select: { id: true, plan: true, billing_exempt: true },
+        select: { id: true, plan: true, billing_exempt: true, criado_em: true },
       });
       await assertCanAddUserSeat(prisma, tenant);
     }

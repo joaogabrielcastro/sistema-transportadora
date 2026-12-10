@@ -138,7 +138,13 @@ export const config = {
       return {
         monthly: (process.env.STRIPE_PRICE_TELEMETRIA_MENSAL || "").trim(),
         setup: (process.env.STRIPE_PRICE_TELEMETRIA_ADESAO || "").trim(),
+        // Gestão Total: adesão pela metade (preço próprio no Stripe).
+        setupTotal: (process.env.STRIPE_PRICE_TELEMETRIA_ADESAO_TOTAL || "").trim(),
       };
+    },
+    /** Adicional fiscal do plano Gestão (R$ 149/mês, recorrente). */
+    get fiscalAddonPrice() {
+      return (process.env.STRIPE_PRICE_ADICIONAL_FISCAL || "").trim();
     },
     /** Quem recebe o aviso de nova contratação de telemetria (para enviar o rastreador). */
     get notifyEmail() {

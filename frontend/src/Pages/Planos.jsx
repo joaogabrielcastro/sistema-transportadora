@@ -48,7 +48,7 @@ export default function Planos() {
     <SiteLayout signupHref={signupHref}>
       <Seo
         title={`Planos ${PRODUCT_NAME}`}
-        description={`Starter, Fiscal e Completo. Telemetria é módulo adicional. ${BILLING_TRIAL_DAYS} dias grátis no Starter.`}
+        description={`Gestão, Gestão Pro e Gestão Total. Telemetria é módulo adicional. ${BILLING_TRIAL_DAYS} dias grátis no Gestão.`}
         path={pathLid ? `/planos/${pathLid}` : "/planos"}
       />
 
@@ -60,12 +60,10 @@ export default function Planos() {
           Escolha o plano da sua operação
         </h1>
         <p className="mt-3 max-w-2xl text-sm text-text-secondary sm:text-base">
-          Preços e tetos vêm do catálogo oficial. Starter organiza a frota.
-          Fiscal e Completo sobem capacidade e abrem NF-e, estoque e emissão
-          de CT-e / MDF-e e contrato de frete. Telemetria e rastreamento são
-          add-on — não entram nesses três planos. O registro de CIOT depende
-          de provedor homologado. O identificador do plano (LID) segue para o
-          cadastro e o checkout.
+          Gestão organiza a frota de até 5 caminhões e emite CT-e e MDF-e com
+          o adicional fiscal. Gestão Pro e Gestão Total sobem a capacidade e já
+          incluem NF-e, estoque, CT-e, MDF-e e contrato de frete. A telemetria
+          com rastreador é contratada à parte, em qualquer plano.
         </p>
 
         {selected.invalid ? (

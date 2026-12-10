@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import PageLayout from "../components/layout/PageLayout.jsx";
 import PlanComparison from "../components/PlanComparison.jsx";
 import TelemetriaContratacao from "../components/billing/TelemetriaContratacao.jsx";
+import AdicionalFiscal from "../components/billing/AdicionalFiscal.jsx";
 import { Alert, Button, Card, PageHeader } from "../components/ui";
 import { apiFetch, parseApiError } from "../lib/apiClient.js";
 import { PRODUCT_NAME, PRODUCT_TAGLINE } from "../brand.js";
@@ -161,6 +162,7 @@ export default function Assinatura() {
 
   const checkoutFlag = searchParams.get("checkout");
   const telemetriaFlag = searchParams.get("telemetria");
+  const fiscalFlag = searchParams.get("fiscal");
   const selected = resolveSelectedLid({ searchLid: searchParams.get("lid") });
 
   useEffect(() => {
@@ -189,6 +191,15 @@ export default function Assinatura() {
       setInfo("Contratação da telemetria cancelada. Você pode contratar quando quiser.");
     }
   }, [telemetriaFlag, refreshProfile]);
+
+  useEffect(() => {
+    if (fiscalFlag === "success") {
+      setInfo("Adicional fiscal contratado. Cadastre a empresa fiscal e o certificado A1 para começar a emitir.");
+      refreshProfile?.();
+    } else if (fiscalFlag === "cancel") {
+      setInfo("Contratação do adicional fiscal cancelada. Você pode contratar quando quiser.");
+    }
+  }, [fiscalFlag, refreshProfile]);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -396,6 +407,15 @@ export default function Assinatura() {
             />
           ))}
         </div>
+
+        {currentPlan === "starter" || status?.fiscalAddon?.ativo ? (
+          <AdicionalFiscal
+            addon={status?.fiscalAddon}
+            isAdmin={user?.role === "admin"}
+            onPortal={openPortal}
+            portalLoading={portalLoading}
+          />
+        ) : null}
 
         <TelemetriaContratacao
           telemetry={status?.telemetry}

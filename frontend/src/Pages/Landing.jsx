@@ -25,7 +25,7 @@ const SHOT = (nome) => `/images/sistema/${nome}.jpg`;
 const HERO_HIGHLIGHTS = [
   ["01", "Tudo em um só lugar", "Frota, viagens, gastos, manutenção, pneus e documentos sem planilha solta."],
   ["02", "Custo de verdade", "Custo por km da frota, de cada placa e de cada viagem."],
-  ["03", "Teste sem cartão", `${BILLING_TRIAL_DAYS} dias no Starter para validar na sua operação.`],
+  ["03", "Teste sem cartão", `${BILLING_TRIAL_DAYS} dias no plano Gestão para validar na sua operação.`],
 ];
 
 /** Telas reais do sistema (empresa de demonstração). */
@@ -117,7 +117,7 @@ const MODULE_GROUPS = [
   },
   {
     title: "Fiscal",
-    plan: "Planos Fiscal e Completo",
+    plan: "Gestão Pro e Gestão Total (ou adicional no Gestão)",
     items: [
       "CT-e emitido a partir do XML da NF-e",
       "MDF-e preenchido com os dados dos CT-e, com encerramento",
@@ -169,7 +169,7 @@ function faqs(trialDays) {
     },
     {
       q: "Existe período de teste?",
-      a: `Sim. O cadastro abre ${trialDays} dias no plano Starter, sem cartão. Depois, você assina em Assinatura para continuar.`,
+      a: `Sim. O cadastro abre ${trialDays} dias no plano Gestão, sem cartão. Depois, você assina em Assinatura para continuar.`,
     },
     {
       q: "Posso cancelar?",
@@ -177,7 +177,7 @@ function faqs(trialDays) {
     },
     {
       q: "Quais recursos estão em cada plano?",
-      a: "Starter: até 8 veículos e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios. Fiscal (até 40 veículos / 8 usuários) e Completo (até 100 / 20) abrem NF-e, estoque, CT-e, MDF-e, contrato de frete e averbação de seguro. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
+      a: "Gestão (R$ 249): até 5 caminhões e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios; CT-e e MDF-e com o adicional fiscal de R$ 149/mês. Gestão Pro (R$ 749, até 40 caminhões e 8 usuários) inclui CT-e, MDF-e, contrato de frete, averbação, NF-e e estoque, com importação da sua planilha e suporte por WhatsApp. Gestão Total (R$ 1.490, até 100 caminhões e 20 usuários) soma suporte prioritário, treinamento e telemetria com adesão pela metade. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
     },
     {
       q: "A telemetria está inclusa no plano?",
@@ -185,11 +185,11 @@ function faqs(trialDays) {
     },
     {
       q: "Como funciona a contratação?",
-      a: "Você escolhe o plano, cria a empresa e, se não for o trial Starter, conclui o pagamento no checkout. O identificador do plano (LID) segue do site até a assinatura.",
+      a: "Você escolhe o plano, cria a empresa e, se não for o teste do plano Gestão, conclui o pagamento no checkout. O identificador do plano (LID) segue do site até a assinatura.",
     },
     {
       q: "Posso trocar de plano?",
-      a: "Sim. Administradores acessam Assinatura no sistema e escolhem Starter, Fiscal ou Completo.",
+      a: "Sim. Administradores acessam Assinatura no sistema e escolhem Gestão, Gestão Pro ou Gestão Total.",
     },
     {
       q: "Meus dados ficam seguros?",
@@ -267,7 +267,7 @@ export default function Landing() {
     <SiteLayout signupHref={signupHref}>
       <Seo
         title={`${PRODUCT_NAME} — Controle sua transportadora em um só lugar`}
-        description={`${PRODUCT_NAME} concentra frota, viagens, gastos, manutenção, pneus, documentos, fiscal e telemetria. ${trialDays} dias para testar o Starter.`}
+        description={`${PRODUCT_NAME} concentra frota, viagens, gastos, manutenção, pneus, documentos, fiscal e telemetria. ${trialDays} dias para testar o plano Gestão.`}
         path="/"
       />
 
@@ -341,7 +341,7 @@ export default function Landing() {
                 <CheckIcon /> Sem cartão no cadastro
               </span>
               <span className="flex items-center gap-2">
-                <CheckIcon /> Starter até 8 veículos
+                <CheckIcon /> Gestão até 5 caminhões
               </span>
             </div>
           </div>
@@ -551,7 +551,7 @@ export default function Landing() {
                 Escolha o ritmo da sua operação.
               </h2>
               <p className="mt-4 text-base leading-7 text-text-secondary">
-                Starter organiza a frota. Fiscal e Completo sobem capacidade e
+                Gestão organiza a frota. Gestão Pro e Gestão Total sobem capacidade e
                 abrem NF-e, estoque e emissão. Telemetria fica como add-on.
                 Comece pelo essencial e evolua quando precisar.
               </p>
@@ -658,7 +658,7 @@ export default function Landing() {
             Comece com a frota da sua empresa.
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-200">
-            {trialDays} dias no Starter. Sem cartão no cadastro e sem
+            {trialDays} dias no plano Gestão. Sem cartão no cadastro e sem
             compromisso para começar.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">

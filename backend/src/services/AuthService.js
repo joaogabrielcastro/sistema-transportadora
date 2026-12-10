@@ -41,6 +41,7 @@ const TENANT_BILLING_SELECT = {
   subscription_status: true,
   trial_ends_at: true,
   onboarding_completed_at: true,
+  criado_em: true,
 };
 
 /** Gera slug URL-safe a partir do nome da empresa. */

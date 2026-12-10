@@ -11,6 +11,11 @@ router.post(
   requireRole("admin"),
   billingController.telemetryCheckout,
 );
+router.post(
+  "/fiscal-addon-checkout",
+  requireRole("admin"),
+  billingController.fiscalAddonCheckout,
+);
 router.post("/portal-session", requireRole("admin"), billingController.portal);
 
 export default router;

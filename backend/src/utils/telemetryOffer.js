@@ -9,6 +9,8 @@ export const TELEMETRY_COMODATO = Object.freeze({
   modalidade: "comodato",
   mensalPorCaminhaoBrl: 150,
   adesaoPorCaminhaoBrl: 500,
+  /** Gestão Total: adesão pela metade. */
+  adesaoGestaoTotalBrl: 250,
   fidelidadeMeses: 12,
   maxCaminhoes: 50,
 });
@@ -57,4 +59,17 @@ export function isTelemetryStripeObject(obj, monthlyPriceId) {
   if (!monthlyPriceId) return false;
   const items = obj?.items?.data ?? [];
   return items.some((it) => it?.price?.id === monthlyPriceId);
+}
+
+/** Adicional fiscal do plano Gestão: CT-e, MDF-e, contrato de frete e CIOT. */
+export const FISCAL_ADDON = Object.freeze({
+  mensalBrl: 149,
+});
+
+/** Assinatura Stripe é do adicional fiscal? */
+export function isFiscalAddonStripeObject(obj, priceId) {
+  if (obj?.metadata?.kind === "adicional_fiscal") return true;
+  if (!priceId) return false;
+  const items = obj?.items?.data ?? [];
+  return items.some((it) => it?.price?.id === priceId);
 }

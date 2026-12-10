@@ -20,7 +20,7 @@ test("estado atual não recua quando o ponto chega atrasado", () => {
 
 test("cotas comerciais não mudam e telemetria ainda não é cobrada por evento", () => {
   assert.deepEqual(commercialQuotasUnchanged().starter, PLAN_QUOTAS.starter);
-  assert.equal(PLAN_QUOTAS.starter.maxVehicles, 8);
+  assert.equal(PLAN_QUOTAS.starter.maxVehicles, 5);
   assert.equal(PLAN_QUOTAS.starter.maxUsers, 2);
   const limits = telemetryLimitsForPlan("starter");
   assert.equal(limits.enforced, false);

@@ -8,7 +8,8 @@ export const PLANS = Object.freeze({
 });
 
 // `transporte_fiscal` (CT-e / MDF-e / Contrato de Frete / CIOT):
-// Starter não emite. Fiscal e Completo abrem o módulo; a operação ainda precisa
+// Gestão (starter) só emite com o adicional fiscal pago (features.adicional_fiscal).
+// Gestão Pro e Gestão Total abrem o módulo; a operação ainda precisa
 // cadastrar empresa fiscal e certificado. Ordem de coleta não entra em plano.
 // `telemetria` é adicional: nenhum plano libera automaticamente.
 // Liga via tenants.features.telemetria = true (isento ou add-on comercial).
@@ -161,15 +162,24 @@ function mergeFeatureOverrides(base, raw) {
  * @param {Record<string, boolean>} planFeatures
  * @param {Record<string, boolean>} merged
  */
-function clampCommercialFeaturesToPlan(planFeatures, merged) {
+function clampCommercialFeaturesToPlan(planFeatures, merged, raw, plan) {
+  // Adicional fiscal (pago à parte no Gestão): libera CT-e / MDF-e / CIOT.
+  const addon =
+    plan === PLANS.starter &&
+    raw &&
+    typeof raw === "object" &&
+    !Array.isArray(raw) &&
+    raw.adicional_fiscal === true;
   return {
     ...merged,
     notas_estoque: Boolean(
       planFeatures.notas_estoque && merged.notas_estoque,
     ),
-    transporte_fiscal: Boolean(
-      planFeatures.transporte_fiscal && merged.transporte_fiscal,
-    ),
+    // O JSON do Gestão grava transporte_fiscal=false (padrão do plano);
+    // com o adicional pago, a emissão fica liberada.
+    transporte_fiscal: addon
+      ? true
+      : Boolean(planFeatures.transporte_fiscal && merged.transporte_fiscal),
   };
 }
 
@@ -220,7 +230,7 @@ export function resolveTenantFeatures(opts = {}) {
   const merged = mergeFeatureOverrides(planFeatures, raw);
   return applyOrdemColetaPolicy(
     slug,
-    clampCommercialFeaturesToPlan(planFeatures, merged),
+    clampCommercialFeaturesToPlan(planFeatures, merged, raw, plan),
   );
 }
 

@@ -16,7 +16,7 @@ test.describe("Site comercial", () => {
               {
                 id: "starter",
                 lid: "starter",
-                name: "Starter",
+                name: "Gestão",
                 tagline: "Organize a frota",
                 description: "Essencial",
                 priceMonthlyBrl: 199,
@@ -27,7 +27,7 @@ test.describe("Site comercial", () => {
               {
                 id: "fiscal",
                 lid: "fiscal",
-                name: "Fiscal",
+                name: "Gestão Pro",
                 tagline: "NF-e e estoque",
                 description: "NF-e",
                 priceMonthlyBrl: 499,
@@ -38,7 +38,7 @@ test.describe("Site comercial", () => {
               {
                 id: "complete",
                 lid: "complete",
-                name: "Completo",
+                name: "Gestão Total",
                 tagline: "Operação full",
                 description: "Pacote premium",
                 priceMonthlyBrl: 699,
@@ -73,7 +73,7 @@ test.describe("Site comercial", () => {
     await expect(page).toHaveURL(/\/planos/);
     await expect(page.getByRole("heading", { name: /escolha o plano/i })).toBeVisible();
 
-    await page.locator("article").filter({ hasText: "Fiscal" }).getByRole("link", { name: "Começar agora" }).click();
+    await page.locator("article").filter({ hasText: "Gestão Pro" }).getByRole("link", { name: "Começar agora" }).click();
     await expect(page).toHaveURL(/lid=fiscal/);
   });
 
@@ -86,7 +86,7 @@ test.describe("Site comercial", () => {
   test("planos empilham no mobile", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/planos");
-    await expect(page.getByRole("heading", { name: /starter/i }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^gestão$/i }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Começar agora" }).first()).toBeVisible();
   });
 });

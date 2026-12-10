@@ -23,6 +23,10 @@ model tenants {
   stripe_customer_id           String?                        @unique @db.VarChar(255)
   stripe_subscription_id       String?                        @unique @db.VarChar(255)
   stripe_price_id              String?                        @db.VarChar(255)
+  /// Adicional fiscal do plano Gestão (assinatura Stripe própria)
+  fiscal_addon_subscription_id String?                        @unique @db.VarChar(255)
+  /// active | past_due | canceled | pending
+  fiscal_addon_status          String?                        @db.VarChar(32)
   onboarding_completed_at      DateTime?                      @db.Timestamptz(6)
   /// Versão dos termos/privacidade aceita no cadastro da empresa
   legal_version                String?                        @db.VarChar(16)

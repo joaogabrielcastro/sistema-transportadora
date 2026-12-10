@@ -305,83 +305,6 @@ UserMenu.propTypes = {
   placement: PropTypes.oneOf(["top", "bottom"]),
 };
 
-function NewMenu({ actions }) {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss(open, close);
-  if (!actions.length) return null;
-
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(11,19,36,0.2)] transition-colors hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
-      >
-        <Icon name="plus" className="h-4 w-4" strokeWidth={2.25} />
-        <span className="hidden sm:inline">Novo</span>
-        <span className="sr-only sm:hidden">Novo cadastro</span>
-      </button>
-      {open ? (
-        <div
-          role="menu"
-          className="absolute right-0 top-full z-[70] mt-2 w-72 animate-pop-in rounded-xl border border-border bg-white p-1.5 shadow-pop"
-        >
-          {actions.map((a) => (
-            <Link
-              key={a.id}
-              role="menuitem"
-              to={a.to}
-              onClick={close}
-              className="flex items-start gap-3 rounded-lg px-2.5 py-2 hover:bg-slate-100"
-            >
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-text-secondary">
-                <Icon name={a.icon} className="h-4 w-4" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-text-primary">{a.label}</span>
-                <span className="block text-xs text-text-secondary">{a.description}</span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-NewMenu.propTypes = { actions: PropTypes.array.isRequired };
-
-function AlertsBell({ counts, loading }) {
-  const total = counts?.total ?? 0;
-  const urgent = (counts?.critical ?? 0) + (counts?.high ?? 0);
-  return (
-    <Link
-      to="/#pendencias"
-      className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-slate-100 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-      aria-label={
-        loading ? "Pendências operacionais" : `${total} pendência(s) operacional(is)`
-      }
-      title="Pendências operacionais"
-    >
-      <Icon name="bell" className="h-[18px] w-[18px]" />
-      {!loading && total > 0 ? (
-        <span
-          className={`absolute -right-0.5 -top-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white tabular-nums ${
-            urgent > 0 ? "bg-red-600" : "bg-amber-500"
-          }`}
-        >
-          {total > 99 ? "99+" : total}
-        </span>
-      ) : null}
-    </Link>
-  );
-}
-
-AlertsBell.propTypes = { counts: PropTypes.object, loading: PropTypes.bool };
-
 /**
  * Shell autenticado: sidebar fixa no desktop, drawer no mobile, topo com
  * contexto da página, busca rápida (Ctrl/⌘+K), cadastro rápido e pendências.
@@ -561,50 +484,21 @@ const Navbar = ({ children }) => {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {banner}
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-white/90 px-3 backdrop-blur-md sm:px-4 lg:h-[60px] lg:px-6 xl:px-8">
+        {/* Barra do topo só no celular: botão do menu e nome da página. No computador o menu lateral basta. */}
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-white/90 px-3 backdrop-blur-md sm:px-4 lg:hidden">
           <button
             type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary hover:bg-slate-100 hover:text-text-primary lg:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary hover:bg-slate-100 hover:text-text-primary"
             onClick={() => setMobileOpen(true)}
             aria-expanded={mobileOpen}
             aria-label="Abrir menu"
           >
             <Icon name="menu" className="h-5 w-5" />
           </button>
-          {/* No celular o topo mostra a página atual; no desktop o título já está na página. */}
-          <div className="min-w-0 flex-1 lg:hidden">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold text-text-primary">{pageMeta.title}</p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="hidden h-9 w-64 items-center gap-2 rounded-lg border border-border bg-slate-50 px-3 text-left text-sm text-text-light transition-colors hover:border-border-strong hover:bg-white md:flex lg:w-96"
-            aria-label="Abrir busca rápida"
-          >
-            <Icon name="search" className="h-4 w-4" />
-            <span className="flex-1 truncate">Buscar placa, motorista, módulo…</span>
-            <kbd className="kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
-          </button>
-          <div className="hidden flex-1 lg:block" aria-hidden />
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary hover:bg-slate-100 hover:text-text-primary md:hidden"
-            aria-label="Abrir busca rápida"
-          >
-            <Icon name="search" className="h-[18px] w-[18px]" />
-          </button>
-
-          {canReadAlerts ? (
-            <AlertsBell counts={alertsQuery.data?.counts} loading={alertsQuery.isLoading} />
-          ) : null}
-          <NewMenu actions={actions} />
-          {isAuthenticated ? (
-            <div className="hidden lg:block">
-              <UserMenu user={user} onLogout={handleLogout} placement="bottom" />
-            </div>
-          ) : null}
         </header>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>

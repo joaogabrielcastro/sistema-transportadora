@@ -106,7 +106,7 @@ export default function PlanComparison() {
           Compare os planos
         </h2>
         <p className="mt-1.5 text-sm text-text-secondary">
-          Starter organiza a frota. Fiscal e Completo abrem NF-e, estoque e
+          Gestão organiza a frota (emissão fiscal como adicional). Gestão Pro e Gestão Total abrem NF-e, estoque e
           emissão de CT-e, MDF-e e contrato de frete.
         </p>
       </div>

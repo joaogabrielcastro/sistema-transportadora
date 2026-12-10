@@ -33,7 +33,9 @@
     "test:integration": "node --test tests/integration/*.test.js",
     "test:coverage": "node --experimental-test-coverage --test-coverage-include=src/**/*.js --test tests/unit/*.test.js tests/integration/*.test.js",
     "test:coverage:unit": "node --experimental-test-coverage --test-coverage-include=src/**/*.js --test tests/unit/*.test.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "demo:seed": "node scripts/seed-demo.mjs",
+    "demo:recriar": "node scripts/seed-demo.mjs --recriar"
   },
   "keywords": [
     "transportadora",

@@ -10,11 +10,14 @@ const FEATURE_LABELS = {
   notas_estoque: "Notas fiscais / estoque",
   transporte_fiscal: "Emissão de CT-e / MDF-e / contrato de frete",
   telemetria: "Telemetria e rastreamento",
+  fretes_receber: "Fretes a receber",
+  pacote_contador: "Pacote para o contador",
+  ranking_motoristas: "Ranking de motoristas",
 };
 
 /**
  * Bloqueia rota se o tenant não tiver a feature (mensagem clara + CTA).
- * @param {{ feature: 'ordem_coleta' | 'notas_estoque' | 'transporte_fiscal' | 'telemetria', children: React.ReactNode }} props
+ * @param {{ feature: 'ordem_coleta' | 'notas_estoque' | 'transporte_fiscal' | 'telemetria' | 'fretes_receber' | 'pacote_contador' | 'ranking_motoristas', children: React.ReactNode }} props
  */
 export function FeatureRoute({ feature, children }) {
   const { user } = useAuth();
@@ -36,7 +39,11 @@ export function FeatureRoute({ feature, children }) {
         message={
           feature === "telemetria"
             ? "A telemetria é um módulo adicional. Peça ao administrador ATrack para liberar na assinatura."
-            : "Faça upgrade do plano ou peça ao administrador para liberar o módulo na assinatura."
+            : feature === "ranking_motoristas"
+              ? "O ranking de motoristas faz parte do plano Gestão Total, junto com a telemetria."
+              : feature === "fretes_receber"
+              ? "Fretes a receber faz parte do plano Gestão Total: acompanhe quanto cada cliente deve e o que já venceu."
+              : "Faça upgrade do plano ou peça ao administrador para liberar o módulo na assinatura."
         }
       />
       <div className="flex flex-wrap gap-3">

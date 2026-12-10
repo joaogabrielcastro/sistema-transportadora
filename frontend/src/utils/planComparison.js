@@ -2,9 +2,9 @@
 export const COMPARE_PLAN_IDS = ["starter", "fiscal", "complete"];
 
 export const COMPARE_PLAN_HEADERS = {
-  starter: "Starter",
-  fiscal: "Fiscal",
-  complete: "Completo",
+  starter: "Gestão",
+  fiscal: "Gestão Pro",
+  complete: "Gestão Total",
 };
 
 /**
@@ -19,7 +19,7 @@ export const PLAN_COMPARE_SECTIONS = [
     rows: [
       {
         label: "Veículos na frota",
-        starter: "Até 8",
+        starter: "Até 5",
         fiscal: "Até 40",
         complete: "Até 100",
       },
@@ -121,31 +121,37 @@ export const PLAN_COMPARE_SECTIONS = [
       },
       {
         label: "Empresa fiscal e certificado",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
+        label: "CNPJs emitindo",
+        starter: "1",
+        fiscal: "1",
+        complete: "Até 5",
+      },
+      {
         label: "Emissão de CT-e",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
         label: "Emissão de MDF-e",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
         label: "Seguro / averbação",
-        starter: false,
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
       {
-        label: "Contrato de frete",
-        starter: false,
+        label: "Contrato de frete e CIOT",
+        starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,
       },
@@ -170,6 +176,24 @@ export const PLAN_COMPARE_SECTIONS = [
       {
         label: "Visão consolidada de gastos e manutenção",
         starter: true,
+        fiscal: true,
+        complete: true,
+      },
+      {
+        label: "Fretes a receber por cliente (vencidos e a vencer)",
+        starter: false,
+        fiscal: false,
+        complete: true,
+      },
+      {
+        label: "Ranking de motoristas (nota de condução e consumo, com telemetria)",
+        starter: false,
+        fiscal: false,
+        complete: true,
+      },
+      {
+        label: "Pacote mensal para o contador (XML de CT-e/MDF-e e gastos)",
+        starter: false,
         fiscal: true,
         complete: true,
       },
@@ -204,10 +228,34 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
-        label: "Teste de 5 dias (Starter)",
+        label: "Teste de 5 dias (Gestão)",
         starter: true,
         fiscal: false,
         complete: false,
+      },
+    ],
+  },
+  {
+    id: "servicos",
+    title: "Atendimento",
+    rows: [
+      {
+        label: "Importamos sua planilha de veículos e gastos",
+        starter: false,
+        fiscal: true,
+        complete: true,
+      },
+      {
+        label: "Suporte por WhatsApp",
+        starter: true,
+        fiscal: true,
+        complete: "Prioritário",
+      },
+      {
+        label: "Treinamento da equipe",
+        starter: false,
+        fiscal: false,
+        complete: true,
       },
     ],
   },
@@ -234,10 +282,16 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: false,
       },
       {
-        label: "Referência do add-on",
-        starter: "R$ 149–449/mês",
-        fiscal: "R$ 149–449/mês",
-        complete: "R$ 149–449/mês",
+        label: "Com rastreador emprestado (por caminhão)",
+        starter: "R$ 150/mês",
+        fiscal: "R$ 150/mês",
+        complete: "R$ 150/mês",
+      },
+      {
+        label: "Adesão por caminhão (instalação)",
+        starter: "R$ 500",
+        fiscal: "R$ 500",
+        complete: "R$ 250",
       },
     ],
   },

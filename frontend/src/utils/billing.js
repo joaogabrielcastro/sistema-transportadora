@@ -47,50 +47,58 @@ export const PLAN_CARDS = [
   {
     id: "starter",
     lid: "starter",
-    name: "Starter",
+    name: "Gestão",
     tagline: "Frota pequena",
     description:
-      "Cadastre veículos, lance gastos e manutenção. Para quem está saindo da planilha — não para operação de porte médio.",
+      "Para quem tem até 5 caminhões e quer sair da planilha. Emissão de CT-e e MDF-e com o adicional fiscal.",
     priceMonthlyBrl: 249,
     highlights: [
-      "Até 8 veículos e 2 usuários",
-      "Dashboard, frota, motoristas e documentos",
-      "Pneus, gastos, manutenção e alertas",
+      "Até 5 caminhões e 2 usuários",
+      "Frota, motoristas, documentos e pneus",
+      "Gastos, manutenção e alertas",
+      "Viagens com frete e lucro",
       "Relatórios de custo por km",
-      "Sem NF-e, estoque e emissão de CT-e / MDF-e",
+      "CT-e e MDF-e com o adicional fiscal (+ R$ 149/mês)",
+      "Suporte por WhatsApp",
     ],
     trialEligible: true,
   },
   {
     id: "fiscal",
     lid: "fiscal",
-    name: "Fiscal",
-    tagline: "NF-e, estoque e emissão fiscal",
+    name: "Gestão Pro",
+    tagline: "Frota em crescimento",
     description:
-      "Tudo do Starter, com teto maior, NF-e ligada à frota e emissão de CT-e, MDF-e e contrato de frete.",
-    priceMonthlyBrl: 649,
+      "Tudo do Gestão, com mais caminhões, emissão fiscal inclusa, NF-e e estoque, e ajuda para começar.",
+    priceMonthlyBrl: 749,
     highlights: [
-      "Até 40 veículos e 8 usuários",
-      "Tudo do Starter",
-      "Importação de XML da NF-e e estoque de peças",
-      "Baixa de peças na manutenção",
-      "CT-e, MDF-e, averbação e contrato de frete",
+      "Até 40 caminhões e 8 usuários",
+      "Tudo do Gestão",
+      "CT-e, MDF-e, contrato de frete com CIOT e averbação",
+      "NF-e e estoque de peças",
+      "Pacote mensal para o contador (XML e gastos)",
+      "Importamos sua planilha de veículos e gastos",
+      "Suporte por WhatsApp",
     ],
     popular: true,
   },
   {
     id: "complete",
     lid: "complete",
-    name: "Completo",
+    name: "Gestão Total",
     tagline: "Operação maior",
     description:
-      "Mesmos módulos do Fiscal, com mais veículos e usuários para operação que já cresceu.",
-    priceMonthlyBrl: 999,
+      "Tudo do Gestão Pro para operação grande, com suporte prioritário, treinamento e telemetria com desconto.",
+    priceMonthlyBrl: 1490,
     highlights: [
-      "Até 100 veículos e 20 usuários",
-      "Tudo do Starter e do Fiscal",
-      "NF-e, estoque, CT-e, MDF-e e contrato de frete",
-      "Para frota e equipe que já passaram do porte médio",
+      "Até 100 caminhões e 20 usuários",
+      "Tudo do Gestão Pro",
+      "Fretes a receber por cliente, com vencidos",
+      "Ranking de motoristas (com telemetria)",
+      "Suporte prioritário por WhatsApp",
+      "Treinamento da equipe",
+      "Emissão com até 5 CNPJs (várias empresas)",
+      "Telemetria com adesão pela metade (R$ 250 por caminhão)",
     ],
     bestValue: true,
   },
@@ -117,10 +125,10 @@ export function resolvePlanCards(apiPlans) {
 }
 
 export const PLAN_LABELS = {
-  starter: "Starter",
+  starter: "Gestão",
   ops: "Ops",
-  fiscal: "Fiscal",
-  complete: "Completo",
+  fiscal: "Gestão Pro",
+  complete: "Gestão Total",
 };
 
 export function planDisplayName(planId) {
@@ -129,7 +137,8 @@ export function planDisplayName(planId) {
 
 /** Espelha backend/src/utils/planQuotas.js */
 export const PLAN_QUOTAS = {
-  starter: { maxVehicles: 8, maxUsers: 2 },
+  // Teto padrão; contas do Gestão anteriores a 11/12/2026 mantêm 8 (vem da API).
+  starter: { maxVehicles: 5, maxUsers: 2 },
   ops: { maxVehicles: 40, maxUsers: 8 },
   fiscal: { maxVehicles: 40, maxUsers: 8 },
   complete: { maxVehicles: 100, maxUsers: 20 },

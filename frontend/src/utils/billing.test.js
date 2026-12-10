@@ -60,7 +60,8 @@ describe("billing utils", () => {
     assert.equal(PLAN_CARDS[0].lid, "starter");
     assert.equal(PLAN_CARDS[0].trialEligible, true);
     assert.equal(BILLING_TRIAL_DAYS, 5);
-    assert.match(PLAN_CARDS[0].highlights[0], /8 veículos/);
+    assert.match(PLAN_CARDS[0].highlights[0], /5 caminhões/);
+    assert.equal(PLAN_CARDS[0].name, "Gestão");
   });
 
   it("PLAN_QUOTAS e tetos na sessão", () => {

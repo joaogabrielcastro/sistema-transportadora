@@ -37,6 +37,16 @@ export function useViagensRelatorioQuery(params = {}, options = {}) {
   });
 }
 
+/** Fretes a receber por cliente (plano Gestão Total). */
+export function useFretesReceberQuery(params = {}, options = {}) {
+  const p = Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ""));
+  return useQuery({
+    queryKey: queryKeys.viagens.aReceber(p),
+    queryFn: async () => extractApiData(await apiFetch({ method: "GET", url: "/viagens/a-receber", params: p })),
+    ...options,
+  });
+}
+
 export function useViagemQuery(id, options = {}) {
   return useQuery({
     queryKey: queryKeys.viagens.detail(id),

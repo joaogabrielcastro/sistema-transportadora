@@ -23,6 +23,11 @@ const cargaFrete = {
   carga_descricao: textoOpcional(160),
   carga_peso_kg: pesoOpcional,
   valor_frete: dinheiroOpcional,
+  /** Data combinada para o cliente pagar o frete (AAAA-MM-DD). */
+  frete_vencimento: z.preprocess(
+    vazioViraNulo,
+    z.coerce.date({ message: "Data de vencimento inválida" }).nullable().optional(),
+  ),
 };
 
 export const VIAGEM_STATUS = ["planejada", "em_andamento", "finalizada", "cancelada"];
@@ -78,6 +83,19 @@ export const updateViagemSchema = z
   .refine((b) => Object.keys(b).some((k) => k !== "motivo"), {
     message: "Informe ao menos um campo para alterar",
   });
+
+export const recebimentoFreteSchema = z
+  .object({ recebido_em: z.coerce.date({ message: "Data de recebimento inválida" }) })
+  .strict();
+
+export const desfazerRecebimentoSchema = z
+  .object({ motivo: texto(500).min(3, "Informe o motivo") })
+  .strict();
+
+export const aReceberQuerySchema = z.object({
+  cliente: z.string().trim().max(160).optional(),
+  situacao: z.enum(["vencido", "a_vencer", "sem_vencimento"]).optional(),
+});
 
 export const deleteViagemSchema = z
   .object({ motivo: texto(500).min(3, "Informe o motivo da exclusão") })

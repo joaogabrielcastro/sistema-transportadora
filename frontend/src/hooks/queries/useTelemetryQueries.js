@@ -106,6 +106,18 @@ export function useTelemetryDrivingQuery(params = {}, options = {}) {
   });
 }
 
+/** Ranking de motoristas (nota de condução, km e consumo). */
+export function useTelemetryDriverRankingQuery(params = {}, options = {}) {
+  return useQuery({
+    queryKey: queryKeys.telemetry.ranking(params),
+    enabled: options.enabled !== false,
+    queryFn: async () =>
+      extractApiData(
+        await apiFetch({ method: "GET", url: "/telemetry/reports/driver-ranking", params }),
+      ),
+  });
+}
+
 function invalidateTelemetry(qc) {
   return qc.invalidateQueries({ queryKey: queryKeys.telemetry.all });
 }

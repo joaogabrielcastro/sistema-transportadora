@@ -3,6 +3,8 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import PageLayout from "../components/layout/PageLayout.jsx";
 import PlanComparison from "../components/PlanComparison.jsx";
+import TelemetriaContratacao from "../components/billing/TelemetriaContratacao.jsx";
+import AdicionalFiscal from "../components/billing/AdicionalFiscal.jsx";
 import { Alert, Button, Card, PageHeader } from "../components/ui";
 import { apiFetch, parseApiError } from "../lib/apiClient.js";
 import { PRODUCT_NAME, PRODUCT_TAGLINE } from "../brand.js";
@@ -159,6 +161,8 @@ export default function Assinatura() {
   const [status, setStatus] = useState(null);
 
   const checkoutFlag = searchParams.get("checkout");
+  const telemetriaFlag = searchParams.get("telemetria");
+  const fiscalFlag = searchParams.get("fiscal");
   const selected = resolveSelectedLid({ searchLid: searchParams.get("lid") });
 
   useEffect(() => {
@@ -178,6 +182,24 @@ export default function Assinatura() {
       trackFunnel("checkout_cancel", { lid: selected.lid });
     }
   }, [checkoutFlag, refreshProfile, selected.lid]);
+
+  useEffect(() => {
+    if (telemetriaFlag === "success") {
+      setInfo("Telemetria contratada. Vamos entrar em contato para combinar a entrega e a instalação dos rastreadores.");
+      refreshProfile?.();
+    } else if (telemetriaFlag === "cancel") {
+      setInfo("Contratação da telemetria cancelada. Você pode contratar quando quiser.");
+    }
+  }, [telemetriaFlag, refreshProfile]);
+
+  useEffect(() => {
+    if (fiscalFlag === "success") {
+      setInfo("Adicional fiscal contratado. Cadastre a empresa fiscal e o certificado A1 para começar a emitir.");
+      refreshProfile?.();
+    } else if (fiscalFlag === "cancel") {
+      setInfo("Contratação do adicional fiscal cancelada. Você pode contratar quando quiser.");
+    }
+  }, [fiscalFlag, refreshProfile]);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -203,6 +225,24 @@ export default function Assinatura() {
     return planCards.some((p) => p.priceConfigured === false);
   }, [status?.stripeConfigured, planCards]);
 
+  const openPortal = async () => {
+    setError("");
+    setPortalLoading(true);
+    try {
+      const res = await apiFetch({
+        method: "POST",
+        url: "/billing/portal-session",
+      });
+      const url = res.data?.url;
+      if (!url) throw new Error("URL do portal não retornada");
+      window.location.href = url;
+    } catch (err) {
+      const parsed = await parseApiError(err);
+      setError(parsed.message || "Falha ao abrir portal");
+      setPortalLoading(false);
+    }
+  };
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
@@ -226,6 +266,16 @@ export default function Assinatura() {
               Voltar ao início
             </Link>
           </Alert>
+          {info ? <Alert type="info">{info}</Alert> : null}
+          {error ? <Alert type="error">{error}</Alert> : null}
+        </div>
+        <div className="mx-auto mt-6 w-full max-w-[72rem]">
+          <TelemetriaContratacao
+            telemetry={status?.telemetry}
+            isAdmin={user?.role === "admin"}
+            onPortal={openPortal}
+            portalLoading={portalLoading}
+          />
         </div>
       </PageLayout>
     );
@@ -260,23 +310,6 @@ export default function Assinatura() {
     }
   };
 
-  const openPortal = async () => {
-    setError("");
-    setPortalLoading(true);
-    try {
-      const res = await apiFetch({
-        method: "POST",
-        url: "/billing/portal-session",
-      });
-      const url = res.data?.url;
-      if (!url) throw new Error("URL do portal não retornada");
-      window.location.href = url;
-    } catch (err) {
-      const parsed = await parseApiError(err);
-      setError(parsed.message || "Falha ao abrir portal");
-      setPortalLoading(false);
-    }
-  };
 
   return (
     <PageLayout>
@@ -374,6 +407,22 @@ export default function Assinatura() {
             />
           ))}
         </div>
+
+        {currentPlan === "starter" || status?.fiscalAddon?.ativo ? (
+          <AdicionalFiscal
+            addon={status?.fiscalAddon}
+            isAdmin={user?.role === "admin"}
+            onPortal={openPortal}
+            portalLoading={portalLoading}
+          />
+        ) : null}
+
+        <TelemetriaContratacao
+          telemetry={status?.telemetry}
+          isAdmin={user?.role === "admin"}
+          onPortal={openPortal}
+          portalLoading={portalLoading}
+        />
 
         <PlanComparison />
 

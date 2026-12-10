@@ -80,11 +80,13 @@ export default function TelemetriaConfig() {
   const limits = subQuery.data?.limits;
   const sub = subQuery.data?.subscription;
   // Plano, assentos e preço são dados comerciais: edição restrita a administradores.
-  const canEditSubscription = canWrite && user?.role === "admin";
+  // Contrato pago pelo Stripe (rastreador emprestado): só leitura aqui.
+  const stripeManaged = Boolean(sub?.stripe_subscription_id);
+  const canEditSubscription = canWrite && user?.role === "admin" && !stripeManaged;
   const seatLimit = usage?.seat_limit ?? sub?.seat_limit ?? null;
   const tracked = usage?.assigned_vehicles ?? 0;
   const seatPct = seatLimit ? Math.min(100, Math.round((tracked / seatLimit) * 100)) : null;
-  const PLAN_LABEL = { basic: "Básica", advanced: "Avançada" };
+  const PLAN_LABEL = { basic: "Básica", advanced: "Avançada", comodato: "Rastreador emprestado" };
   const PROTOCOL_NAME = { teltonika: "Teltonika (TCP)", http_json: "API ATrack (HTTP)" };
 
   return (
@@ -115,7 +117,16 @@ export default function TelemetriaConfig() {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Plano do módulo" subtitle={canEditSubscription ? "Valores comerciais do contrato de telemetria." : "Para alterar, fale com o administrador da conta."}>
+          <Card
+            title="Plano do módulo"
+            subtitle={
+              stripeManaged
+                ? "Contratado na Assinatura. Para mudar a quantidade de caminhões, fale com o suporte."
+                : canEditSubscription
+                  ? "Valores comerciais do contrato de telemetria."
+                  : "Para alterar, fale com o administrador da conta."
+            }
+          >
             {canEditSubscription ? (
               <form onSubmit={onSave} className="grid gap-x-3 sm:grid-cols-3">
                 <FormField
@@ -161,13 +172,19 @@ export default function TelemetriaConfig() {
                   <dd className="font-semibold tabular-nums">{sub?.seat_limit ?? "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-text-secondary">Mensalidade</dt>
+                  <dt className="text-xs text-text-secondary">{stripeManaged ? "Por caminhão" : "Mensalidade"}</dt>
                   <dd className="font-semibold tabular-nums">
                     {sub?.monthly_price != null
                       ? Number(sub.monthly_price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
                       : "—"}
                   </dd>
                 </div>
+                {sub?.contract_ends_at ? (
+                  <div className="col-span-3">
+                    <dt className="text-xs text-text-secondary">Contrato mínimo até</dt>
+                    <dd className="font-semibold tabular-nums">{new Date(sub.contract_ends_at).toLocaleDateString("pt-BR")}</dd>
+                  </div>
+                ) : null}
               </dl>
             )}
           </Card>

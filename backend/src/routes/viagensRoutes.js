@@ -3,6 +3,7 @@ import { viagensController as c } from "../controllers/viagensController.js";
 import { requirePermission } from "../middleware/requirePermission.js";
 import { uploadComprovante } from "../middleware/uploadComprovante.js";
 import { PERMISSIONS as P } from "../utils/permissions.js";
+import { requireFeature } from "../middleware/requireFeature.js";
 
 /**
  * Viagens e operações. Toda rota exige viagens.read (ver a viagem) mais a
@@ -15,6 +16,10 @@ const read = requirePermission(P.VIAGENS_READ);
 router.get("/", read, c.list);
 router.get("/resumo", read, c.resumo);
 router.get("/sugestoes", read, c.sugestoes);
+// Fretes a receber: plano Gestão Total (e isentos).
+const fretes = requireFeature("fretes_receber");
+const financeiro = requirePermission(P.VIAGENS_READ, P.VIAGENS_FINANCEIRO);
+router.get("/a-receber", fretes, financeiro, c.aReceber);
 router.get("/relatorio", requirePermission(P.VIAGENS_READ, P.VIAGENS_REPORTS), c.relatorio);
 router.post("/", requirePermission(P.VIAGENS_READ, P.VIAGENS_CREATE), c.create);
 router.get("/:id", read, c.get);
@@ -24,6 +29,8 @@ router.post("/:id/encerrar", requirePermission(P.VIAGENS_READ, P.VIAGENS_FINISH)
 router.post("/:id/cancelar", requirePermission(P.VIAGENS_READ, P.VIAGENS_EDIT), c.cancel);
 router.delete("/:id", requirePermission(P.VIAGENS_READ, P.VIAGENS_DELETE), c.remove);
 router.get("/:id/historico", read, c.historico);
+router.post("/:id/recebimento", fretes, financeiro, c.registrarRecebimento);
+router.delete("/:id/recebimento", fretes, financeiro, c.desfazerRecebimento);
 
 router.get("/:id/despesas", requirePermission(P.VIAGENS_READ, P.VIAGENS_DESPESAS_READ), c.listDespesas);
 router.post(

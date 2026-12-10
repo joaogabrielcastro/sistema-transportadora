@@ -98,7 +98,7 @@ export class CaminhaoService {
   static async criarCaminhao(tenantId, data) {
     const tenant = await prisma.tenants.findUnique({
       where: { id: Number(tenantId) },
-      select: { id: true, plan: true, billing_exempt: true },
+      select: { id: true, plan: true, billing_exempt: true, criado_em: true },
     });
     if (!tenant) {
       const err = new Error("Empresa não encontrada");

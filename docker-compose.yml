@@ -1,6 +1,10 @@
 # Stack local completo:
 #   docker compose up --build
 #
+# Empresa de demonstração (gestor@horizonte.local / Senha12345):
+#   docker compose exec backend node scripts/seed-demo.mjs
+# Guia: docs/AMBIENTE-LOCAL-DOCKER.md
+#
 # Front:  http://localhost:8080
 # API:    http://localhost:3020
 # Postgres (host): localhost:5434
@@ -51,7 +55,9 @@ services:
     ports:
       - "3020:3020"
     environment:
-      NODE_ENV: production
+      # "local": fora de produção. Com "production" a API exige as chaves reais
+      # da Brasil NFe (BRASIL_NFE_AMBIENTE=1 e token) e não sobe neste ambiente.
+      NODE_ENV: local
       PORT: "3020"
       DATABASE_URL: postgresql://postgres:postgres@db:5432/transportadora_dev
       DB_SSL_MODE: disable

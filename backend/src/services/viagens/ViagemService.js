@@ -19,7 +19,10 @@ import {
   assertNotFuture,
   assertPermission,
   dataLocalBrasil,
+  diaIso,
+  diasAtraso,
   diffFields,
+  situacaoFrete,
   httpError,
   sanitizeHistoricoAlteracoes,
   viagemIndicadores,
@@ -67,6 +70,7 @@ const EDITABLE_FIELDS = [
   "carga_descricao",
   "carga_peso_kg",
   "valor_frete",
+  "frete_vencimento",
 ];
 
 const DESPESA_FIELDS = [
@@ -132,6 +136,9 @@ function presentViagem(v, totals, vis) {
     valor_frete: vis.financeiro ? ind.valor_frete : null,
     lucro: vis.financeiro ? ind.lucro : null,
     margem_pct: vis.financeiro ? ind.margem_pct : null,
+    frete_vencimento: vis.financeiro ? diaIso(v.frete_vencimento) : null,
+    frete_recebido_em: vis.financeiro ? diaIso(v.frete_recebido_em) : null,
+    frete_situacao: vis.financeiro ? situacaoFrete(v, dataLocalBrasil(new Date())) : null,
     financeiro_visivel: vis.financeiro,
   };
 }
@@ -398,6 +405,7 @@ export class ViagemService {
             carga_descricao: body.carga_descricao ?? null,
             carga_peso_kg: body.carga_peso_kg ?? null,
             valor_frete: body.valor_frete ?? null,
+            frete_vencimento: body.frete_vencimento ?? null,
             criado_por: uid,
             iniciado_por: body.iniciar ? uid : null,
             iniciado_em: body.iniciar ? now : null,
@@ -511,7 +519,9 @@ export class ViagemService {
     if (v.status !== "finalizada" && encerramento.some((f) => changes[f] !== undefined)) {
       throw httpError("Dados de chegada só podem ser editados em viagem finalizada.", 409, "VIAGEM_STATUS");
     }
-    if (v.status === "finalizada" && !motivo) {
+    // Vencimento do frete se combina depois da entrega: não pede motivo.
+    const soVencimento = Object.keys(changes).every((k) => k === "frete_vencimento");
+    if (v.status === "finalizada" && !motivo && !soVencimento) {
       throw httpError("Informe o motivo para alterar uma viagem já finalizada.", 400, "VIAGEM_MOTIVO");
     }
 
@@ -620,6 +630,150 @@ export class ViagemService {
   }
 
   /** Clientes e cargas já usados, para sugerir no formulário (mais recentes primeiro). */
+  /**
+   * Fretes a receber: viagens com frete, não canceladas e ainda não recebidas,
+   * agrupadas por cliente. Exige viagens.financeiro.
+   */
+  static async aReceber(tenantId, actor, q = {}) {
+    assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para ver valores de frete.");
+    const hoje = dataLocalBrasil(new Date());
+    const base = {
+      tenant_id: Number(tenantId),
+      status: { not: "cancelada" },
+      valor_frete: { gt: 0 },
+    };
+    const where = { ...base, frete_recebido_em: null };
+    if (q.cliente) {
+      where.cliente_nome = q.cliente === "__sem_cliente__" ? null : { equals: q.cliente, mode: "insensitive" };
+    }
+    const inicio30 = new Date(`${hoje}T00:00:00Z`);
+    inicio30.setUTCDate(inicio30.getUTCDate() - 30);
+
+    const [rows, recebidos] = await Promise.all([
+      prisma.viagens.findMany({
+        where,
+        include: { caminhoes: { select: { id: true, placa: true } } },
+        orderBy: [{ frete_vencimento: { sort: "asc", nulls: "last" } }, { saida_em: "asc" }],
+        take: 1000,
+      }),
+      prisma.viagens.aggregate({
+        where: { ...base, frete_recebido_em: { gte: inicio30 } },
+        _sum: { valor_frete: true },
+        _count: true,
+      }),
+    ]);
+
+    const totais = { a_receber: 0, vencido: 0, a_vencer: 0, sem_vencimento: 0, qtd: 0, qtd_vencidas: 0 };
+    const porCliente = new Map();
+    const viagens = [];
+    for (const v of rows) {
+      const sit = situacaoFrete(v, hoje);
+      if (!sit || sit === "recebido") continue;
+      const valor = Number(v.valor_frete);
+      totais.a_receber += valor;
+      totais[sit] += valor;
+      totais.qtd += 1;
+      if (sit === "vencido") totais.qtd_vencidas += 1;
+
+      const nome = v.cliente_nome?.trim() || null;
+      const chave = nome ? nome.toLocaleLowerCase("pt-BR") : "__sem_cliente__";
+      const c = porCliente.get(chave) || {
+        cliente: nome,
+        chave: nome ?? "__sem_cliente__",
+        total: 0,
+        vencido: 0,
+        qtd: 0,
+        qtd_vencidas: 0,
+        maior_atraso_dias: null,
+        proximo_vencimento: null,
+      };
+      c.total += valor;
+      c.qtd += 1;
+      if (sit === "vencido") {
+        c.vencido += valor;
+        c.qtd_vencidas += 1;
+        const atraso = diasAtraso(v.frete_vencimento, hoje);
+        c.maior_atraso_dias = Math.max(c.maior_atraso_dias ?? 0, atraso);
+      } else if (sit === "a_vencer") {
+        const venc = diaIso(v.frete_vencimento);
+        if (!c.proximo_vencimento || venc < c.proximo_vencimento) c.proximo_vencimento = venc;
+      }
+      porCliente.set(chave, c);
+
+      if (!(q.situacao && q.situacao !== sit)) {
+        viagens.push({
+          id: v.id,
+          numero: v.numero,
+          status: v.status,
+          cliente_nome: nome,
+          origem: v.origem,
+          destino: v.destino,
+          placa: v.caminhoes?.placa ?? null,
+          saida_em: v.saida_em,
+          chegada_em: v.chegada_em,
+          valor_frete: valor,
+          frete_vencimento: diaIso(v.frete_vencimento),
+          situacao: sit,
+          dias_atraso: sit === "vencido" ? diasAtraso(v.frete_vencimento, hoje) : null,
+        });
+      }
+    }
+
+    const round = (n) => Math.round(n * 100) / 100;
+    for (const k of ["a_receber", "vencido", "a_vencer", "sem_vencimento"]) totais[k] = round(totais[k]);
+    const clientes = [...porCliente.values()]
+      .map((c) => ({ ...c, total: round(c.total), vencido: round(c.vencido) }))
+      .sort((a, b) => b.vencido - a.vencido || b.total - a.total);
+
+    return {
+      hoje,
+      totais,
+      recebido_30d: { valor: round(Number(recebidos._sum.valor_frete ?? 0)), qtd: recebidos._count },
+      clientes,
+      viagens,
+    };
+  }
+
+  /** Marca o frete da viagem como recebido. */
+  static async registrarRecebimento(tenantId, actor, id, { recebido_em }) {
+    assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para registrar recebimento de frete.");
+    const v = await loadViagem(prisma, tenantId, id);
+    if (v.status === "cancelada") throw httpError("Viagem cancelada não tem frete a receber.", 409, "VIAGEM_STATUS");
+    if (!(Number(v.valor_frete) > 0)) {
+      throw httpError("Informe o valor do frete antes de registrar o recebimento.", 400, "FRETE_SEM_VALOR");
+    }
+    assertNotFuture(recebido_em, "A data de recebimento");
+    const dia = diaIso(recebido_em);
+    await prisma.$transaction(async (tx) => {
+      await tx.viagens.updateMany({
+        where: { id: v.id, tenant_id: Number(tenantId) },
+        data: { frete_recebido_em: new Date(`${dia}T00:00:00Z`) },
+      });
+      await historico(tx, tenantId, v.id, actor, "frete_recebido", {
+        alteracoes: { frete_recebido_em: { de: diaIso(v.frete_recebido_em), para: dia } },
+      });
+    });
+    return this.get(tenantId, actor, v.id);
+  }
+
+  /** Desfaz um recebimento lançado por engano. */
+  static async desfazerRecebimento(tenantId, actor, id, { motivo }) {
+    assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para alterar recebimento de frete.");
+    const v = await loadViagem(prisma, tenantId, id);
+    if (!v.frete_recebido_em) throw httpError("O frete desta viagem não está marcado como recebido.", 409, "FRETE_NAO_RECEBIDO");
+    await prisma.$transaction(async (tx) => {
+      await tx.viagens.updateMany({
+        where: { id: v.id, tenant_id: Number(tenantId) },
+        data: { frete_recebido_em: null },
+      });
+      await historico(tx, tenantId, v.id, actor, "recebimento_desfeito", {
+        alteracoes: { frete_recebido_em: { de: diaIso(v.frete_recebido_em), para: null } },
+        motivo,
+      });
+    });
+    return this.get(tenantId, actor, v.id);
+  }
+
   static async sugestoes(tenantId) {
     const tid = Number(tenantId);
     const [clientes, cargas] = await Promise.all([
@@ -998,7 +1152,7 @@ function presentHistorico(r, vis) {
 
 /** Só quem vê valores pode informar ou mudar o frete. */
 function assertFretePermitido(actor, body) {
-  if (body?.valor_frete !== undefined) {
+  if (body?.valor_frete !== undefined || body?.frete_vencimento !== undefined) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para informar o valor do frete.");
   }
 }

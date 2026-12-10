@@ -15,6 +15,10 @@ const checkoutSchema = z
     message: "Informe o LID do plano para iniciar o checkout.",
   });
 
+const telemetryCheckoutSchema = z.object({
+  caminhoes: z.coerce.number().int().min(1).max(50),
+});
+
 const adminPatchSchema = z.object({
   billingExempt: z.boolean().optional(),
   plan: z
@@ -48,6 +52,26 @@ export const billingController = {
       tenantId,
       lid,
       plan,
+      email: req.context?.user?.email,
+    });
+    res.json({ success: true, data: result });
+  }),
+
+  telemetryCheckout: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    const { caminhoes } = telemetryCheckoutSchema.parse(req.body);
+    const result = await BillingService.createTelemetryCheckout({
+      tenantId,
+      caminhoes,
+      email: req.context?.user?.email,
+    });
+    res.json({ success: true, data: result });
+  }),
+
+  fiscalAddonCheckout: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    const result = await BillingService.createFiscalAddonCheckout({
+      tenantId,
       email: req.context?.user?.email,
     });
     res.json({ success: true, data: result });

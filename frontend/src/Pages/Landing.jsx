@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Button } from "../components/ui";
+import { Button, Icon } from "../components/ui";
 import PlanComparison from "../components/PlanComparison.jsx";
 import SiteLayout from "../components/site/SiteLayout.jsx";
 import SalesContactButton from "../components/site/SalesContactButton.jsx";
@@ -12,20 +12,24 @@ import {
   PRODUCT_TAGLINE,
   PUBLIC_REGISTER_ENABLED,
 } from "../brand.js";
-import { BILLING_TRIAL_DAYS, resolvePlanCards } from "../utils/billing.js";
+import { BILLING_TRIAL_DAYS, formatPlanPrice, resolvePlanCards } from "../utils/billing.js";
+import { FISCAL_ADDON, TELEMETRY_COMODATO } from "../commercial.js";
 import { registerHref } from "../utils/planLid.js";
 import { trackFunnel } from "../utils/funnel.js";
 import { usePublicPlansQuery } from "../hooks/queries/usePublicPlansQuery.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
-const HERO_IMG = "/images/landing-hero-truck.jpg";
+const TRUCK_IMG = "/images/landing-hero-truck.jpg";
 const ESTRADA_IMG = "/images/landing-estrada.jpg";
 const SHOT = (nome) => `/images/sistema/${nome}.jpg`;
 
-const HERO_HIGHLIGHTS = [
-  ["01", "Tudo em um só lugar", "Frota, viagens, gastos, manutenção, pneus e documentos sem planilha solta."],
-  ["02", "Custo de verdade", "Custo por km da frota, de cada placa e de cada viagem."],
-  ["03", "Teste sem cartão", `${BILLING_TRIAL_DAYS} dias no Starter para validar na sua operação.`],
+/** Faixa logo abaixo do topo: o que diferencia o sistema. */
+const TRUST_ITEMS = [
+  ["document", "CT-e, MDF-e e CIOT"],
+  ["signal", "Telemetria com rastreador"],
+  ["device", "Funciona no celular"],
+  ["users", "Suporte por WhatsApp"],
+  ["shield", "Dados isolados por empresa"],
 ];
 
 /** Telas reais do sistema (empresa de demonstração). */
@@ -33,20 +37,27 @@ const SCREENS = [
   {
     id: "painel",
     title: "Painel",
-    text: "Custo do mês, custo por km, frota agora e as pendências que precisam de atenção hoje.",
+    text: "Custo do mês, custo por km, frota agora e o lucro das viagens assim que você entra.",
     image: SHOT("painel"),
   },
   {
     id: "viagens",
     title: "Viagens",
-    text: "Saída, chegada, km rodado, despesas na estrada e custo por km de cada viagem.",
+    text: "Cliente, carga, frete, despesas na estrada e lucro de cada viagem, com custo por km.",
     image: SHOT("viagens"),
   },
   {
     id: "viagem",
     title: "Detalhe da viagem",
-    text: "Despesas por categoria, histórico e encerramento com km final em uma tela.",
+    text: "Frete menos despesas, situação do pagamento e histórico de quem fez o quê.",
     image: SHOT("viagem-detalhe"),
+  },
+  {
+    id: "fretes",
+    title: "Fretes a receber",
+    text: "Quanto cada cliente deve, o que já venceu e o botão para marcar o frete como recebido.",
+    image: SHOT("fretes"),
+    tag: "Gestão Total",
   },
   {
     id: "veiculo",
@@ -73,18 +84,25 @@ const SCREENS = [
     image: SHOT("motoristas"),
   },
   {
+    id: "ranking",
+    title: "Ranking de motoristas",
+    text: "Nota de condução, eventos a cada 100 km e consumo de cada motorista.",
+    image: SHOT("ranking"),
+    tag: "Telemetria",
+  },
+  {
     id: "conducao",
     title: "Condução",
     text: "Frenagens, acelerações, curvas bruscas e excessos de velocidade por veículo e motorista.",
     image: SHOT("conducao"),
-    addon: true,
+    tag: "Telemetria",
   },
   {
     id: "historico",
     title: "Consumo e trajetos",
     text: "Km rodado, litros, km/l e custo por km por veículo, com alerta de consumo fora do esperado.",
     image: SHOT("historico"),
-    addon: true,
+    tag: "Telemetria",
   },
   {
     id: "relatorios",
@@ -94,9 +112,33 @@ const SCREENS = [
   },
 ];
 
+/** Etapas do fluxo fiscal encadeado (sem dados, só o caminho). */
+const FISCAL_FLOW = [
+  ["NF-e", "XML do cliente"],
+  ["CT-e", "Preenchido da nota"],
+  ["MDF-e", "Herda os CT-e"],
+  ["CIOT", "Direto na ANTT"],
+];
+
+const STEPS = [
+  {
+    title: "Crie a conta",
+    text: `Cadastro em poucos minutos, com ${BILLING_TRIAL_DAYS} dias no plano Gestão e sem cartão.`,
+  },
+  {
+    title: "Cadastre a frota",
+    text: "Caminhões, motoristas e documentos. No Gestão Pro e no Gestão Total, a gente importa a sua planilha.",
+  },
+  {
+    title: "Acompanhe o resultado",
+    text: "Lance viagens e gastos, inclusive pelo celular, e veja custo por km e lucro sem fechar planilha no fim do mês.",
+  },
+];
+
 const MODULE_GROUPS = [
   {
     title: "Frota",
+    icon: "truck",
     plan: "Todos os planos",
     items: [
       "Cavalos, trucks e carretas com composição e quilometragem",
@@ -107,17 +149,21 @@ const MODULE_GROUPS = [
   },
   {
     title: "Operação",
+    icon: "route",
     plan: "Todos os planos",
     items: [
-      "Viagens com km, despesas na estrada e custo por km",
+      "Viagens com cliente, carga, valor do frete e lucro",
+      "Despesas lançadas na estrada e custo por km",
+      "Fretes a receber por cliente, com vencidos (Gestão Total)",
       "Manutenção, checklist e gastos por veículo",
-      "Pendências do dia no painel (CNH, documentos, manutenção)",
       "Relatórios de custo com exportação em PDF e Excel",
+      "Pacote mensal para o contador (Gestão Pro e Gestão Total)",
     ],
   },
   {
     title: "Fiscal",
-    plan: "Planos Fiscal e Completo",
+    icon: "document",
+    plan: "Gestão Pro e Gestão Total (ou adicional no Gestão)",
     items: [
       "CT-e emitido a partir do XML da NF-e",
       "MDF-e preenchido com os dados dos CT-e, com encerramento",
@@ -127,16 +173,19 @@ const MODULE_GROUPS = [
   },
   {
     title: "Telemetria",
-    plan: "Módulo adicional",
+    icon: "signal",
+    plan: "Adicional, com rastreador emprestado",
     items: [
       "Mapa em tempo real, trajetos, paradas e geocercas",
       "Condução: frenagens, acelerações, curvas e excessos",
+      "Ranking de motoristas com nota e consumo (Gestão Total)",
       "Consumo real, km/l e alerta de queda de combustível",
       "Bloqueio remoto, identificação do motorista e dados do caminhão (FMS)",
     ],
   },
   {
     title: "Equipe e segurança",
+    icon: "shield",
     plan: "Todos os planos",
     items: [
       "Perfis de administrador, operador e leitura",
@@ -147,6 +196,7 @@ const MODULE_GROUPS = [
   },
   {
     title: "No celular",
+    icon: "device",
     plan: "Todos os planos",
     items: [
       "Funciona no navegador do celular, sem instalar nada",
@@ -156,6 +206,43 @@ const MODULE_GROUPS = [
     ],
   },
 ];
+
+const PLAN_EXTRAS = [
+  {
+    tag: "Adicional do Gestão",
+    title: "Emissão fiscal",
+    price: `+ ${formatPlanPrice(FISCAL_ADDON.mensalBrl)}/mês`,
+    text: "CT-e, MDF-e, contrato de frete com CIOT e averbação para quem tem até 5 caminhões. Já incluso no Gestão Pro e no Gestão Total.",
+  },
+  {
+    tag: "Qualquer plano",
+    title: "Telemetria com rastreador",
+    price: `${formatPlanPrice(TELEMETRY_COMODATO.mensalPorCaminhaoBrl)}/mês por caminhão`,
+    text: `Rastreador emprestado, adesão de ${formatPlanPrice(TELEMETRY_COMODATO.adesaoPorCaminhaoBrl)} por caminhão (${formatPlanPrice(TELEMETRY_COMODATO.adesaoGestaoTotalBrl)} no Gestão Total) e contrato de ${TELEMETRY_COMODATO.fidelidadeMeses} meses.`,
+  },
+  {
+    tag: "Atendimento",
+    title: "Suporte por WhatsApp",
+    price: "Incluso em todos os planos",
+    text: "No Gestão Pro, importamos sua planilha de veículos e gastos. No Gestão Total, atendimento prioritário e treinamento da equipe.",
+  },
+];
+
+/** Adicionais e serviços, logo abaixo dos cartões de plano. */
+function PlanExtras() {
+  return (
+    <div className="mt-8 grid gap-4 md:grid-cols-3" aria-label="Adicionais dos planos">
+      {PLAN_EXTRAS.map((x) => (
+        <div key={x.title} className="flex flex-col rounded-2xl border border-border bg-slate-50 p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-secondary">{x.tag}</p>
+          <h3 className="mt-2 text-base font-bold text-primary-dark">{x.title}</h3>
+          <p className="mt-1 text-sm font-semibold tabular-nums text-text-primary">{x.price}</p>
+          <p className="mt-2 text-sm leading-6 text-text-secondary">{x.text}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function faqs(trialDays) {
   return [
@@ -169,7 +256,7 @@ function faqs(trialDays) {
     },
     {
       q: "Existe período de teste?",
-      a: `Sim. O cadastro abre ${trialDays} dias no plano Starter, sem cartão. Depois, você assina em Assinatura para continuar.`,
+      a: `Sim. O cadastro abre ${trialDays} dias no plano Gestão, sem cartão. Depois, você assina em Assinatura para continuar.`,
     },
     {
       q: "Posso cancelar?",
@@ -177,19 +264,27 @@ function faqs(trialDays) {
     },
     {
       q: "Quais recursos estão em cada plano?",
-      a: "Starter: até 8 veículos e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios. Fiscal (até 40 veículos / 8 usuários) e Completo (até 100 / 20) abrem NF-e, estoque, CT-e, MDF-e, contrato de frete e averbação de seguro. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
+      a: "Gestão (R$ 249): até 5 caminhões e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios; CT-e e MDF-e com o adicional fiscal de R$ 149/mês. Todos os planos têm suporte por WhatsApp. Gestão Pro (R$ 749, até 40 caminhões e 8 usuários) inclui CT-e, MDF-e, contrato de frete com CIOT, averbação, NF-e e estoque, com importação da sua planilha. Gestão Total (R$ 1.490, até 100 caminhões e 20 usuários) soma fretes a receber por cliente, ranking de motoristas (com telemetria), suporte prioritário, treinamento, emissão com até 5 CNPJs e telemetria com adesão pela metade. No Gestão e no Gestão Pro, a emissão é feita com 1 CNPJ. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
+    },
+    {
+      q: "Tenho poucos caminhões e preciso emitir CT-e. Qual plano?",
+      a: "O Gestão com o adicional fiscal: R$ 249 + R$ 149 por mês, para até 5 caminhões. Inclui CT-e, MDF-e, contrato de frete com CIOT e averbação. Com 6 caminhões ou mais, o Gestão Pro já traz a emissão inclusa.",
+    },
+    {
+      q: "O que acontece quando a frota passa do limite do plano?",
+      a: "O sistema avisa ao chegar no limite e você sobe de plano na tela de Assinatura, sem perder nada. Se você tinha o adicional fiscal, ele é cancelado na troca, porque o Gestão Pro e o Gestão Total já incluem a emissão.",
     },
     {
       q: "A telemetria está inclusa no plano?",
-      a: "Não. Telemetria é um add-on: mapa em tempo real, dispositivos, geocercas e alertas. Referência: a partir de R$ 39/veículo/mês, ou pacotes Basic (até 10 dispositivos, R$ 149/mês) e Advanced (até 50, R$ 449/mês). Chip e instalação do rastreador ficam fora da mensalidade.",
+      a: "Não. A telemetria é contratada à parte, junto com qualquer plano. O rastreador é emprestado: R$ 500 de adesão e R$ 150 por mês por caminhão, com contrato mínimo de 12 meses. No Gestão Total, a adesão cai para R$ 250. Se cancelar, o rastreador é devolvido.",
     },
     {
       q: "Como funciona a contratação?",
-      a: "Você escolhe o plano, cria a empresa e, se não for o trial Starter, conclui o pagamento no checkout. O identificador do plano (LID) segue do site até a assinatura.",
+      a: "Você escolhe o plano, cria a empresa e, se não for o teste do plano Gestão, conclui o pagamento no checkout. O identificador do plano (LID) segue do site até a assinatura.",
     },
     {
       q: "Posso trocar de plano?",
-      a: "Sim. Administradores acessam Assinatura no sistema e escolhem Starter, Fiscal ou Completo.",
+      a: "Sim. Administradores acessam Assinatura no sistema e escolhem Gestão, Gestão Pro ou Gestão Total.",
     },
     {
       q: "Meus dados ficam seguros?",
@@ -203,7 +298,7 @@ function ArrowIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 20 20"
-      className="h-4 w-4"
+      className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"
@@ -222,13 +317,108 @@ function CheckIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 20 20"
-      className="h-5 w-5 shrink-0 text-secondary"
+      className="mt-0.5 h-5 w-5 shrink-0 text-secondary"
     >
       <path
         fill="currentColor"
         d="m8.2 14.7-4-4 1.4-1.4 2.6 2.6 6.2-6.2 1.4 1.4-7.6 7.6Z"
       />
     </svg>
+  );
+}
+
+/** Moldura de navegador para as telas do sistema. */
+function BrowserFrame({ title, children, className = "", dark = false }) {
+  return (
+    <div
+      className={`overflow-hidden rounded-2xl border ${
+        dark
+          ? "border-white/10 bg-slate-900 shadow-[0_40px_120px_-20px_rgba(8,145,178,.45)]"
+          : "border-border bg-white shadow-[0_24px_70px_rgba(8,26,44,.14)]"
+      } ${className}`}
+    >
+      <div
+        className={`flex items-center gap-2 border-b px-4 py-2.5 ${
+          dark ? "border-white/10 bg-slate-800/80" : "border-border bg-slate-50"
+        }`}
+      >
+        <span className="h-2.5 w-2.5 rounded-full bg-[#FF5F57]" />
+        <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]" />
+        <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
+        <span
+          className={`ml-3 truncate rounded-md px-3 py-0.5 text-[11px] font-medium ${
+            dark ? "bg-white/5 text-slate-400" : "bg-white text-text-secondary"
+          }`}
+        >
+          {title}
+        </span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function SectionHeading({ eyebrow, title, text, center = false, light = false }) {
+  return (
+    <div className={`max-w-2xl ${center ? "mx-auto text-center" : ""}`}>
+      <p
+        className={`text-xs font-bold uppercase tracking-[0.2em] ${
+          light ? "text-secondary-light" : "text-secondary"
+        }`}
+      >
+        {eyebrow}
+      </p>
+      <h2
+        className={`mt-3 text-3xl font-bold tracking-[-0.03em] sm:text-[2.6rem] sm:leading-[1.1] ${
+          light ? "text-white" : "text-primary-dark"
+        }`}
+      >
+        {title}
+      </h2>
+      {text ? (
+        <p
+          className={`mt-4 text-base leading-7 sm:text-lg ${
+            light ? "text-slate-300" : "text-text-secondary"
+          }`}
+        >
+          {text}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Cartão da vitrine de recursos, com recorte de uma tela real. */
+function ShowcaseCard({ tag, title, text, image, alt, position = "top", className = "" }) {
+  return (
+    <article
+      className={`group flex flex-col overflow-hidden rounded-3xl border border-border bg-white transition hover:-translate-y-0.5 hover:shadow-[0_24px_60px_rgba(8,26,44,.12)] ${className}`}
+    >
+      <div className="p-6 sm:p-7">
+        {tag ? (
+          <span className="inline-flex rounded-full bg-secondary/10 px-2.5 py-1 text-[11px] font-semibold text-secondary-dark">
+            {tag}
+          </span>
+        ) : null}
+        <h3 className="mt-3 text-xl font-bold tracking-[-0.02em] text-primary-dark">
+          {title}
+        </h3>
+        <p className="mt-2 text-sm leading-6 text-text-secondary">{text}</p>
+      </div>
+      {image ? (
+        <div className="relative mt-auto px-6 sm:px-7">
+          <img
+            src={image}
+            alt={alt}
+            loading="lazy"
+            className="h-56 w-full rounded-t-xl border border-b-0 border-border object-cover shadow-sm sm:h-64"
+            style={{ objectPosition: position }}
+            width={1668}
+            height={1140}
+          />
+        </div>
+      ) : null}
+    </article>
   );
 }
 
@@ -263,144 +453,256 @@ export default function Landing() {
     return undefined;
   }, [location.hash]);
 
+  const startLink = (where, children, className = "") => (
+    <Link
+      to={signupHref}
+      onClick={() => trackFunnel("cta_start", { lid: "starter", location: where })}
+      className={className}
+    >
+      {children}
+    </Link>
+  );
+
   return (
     <SiteLayout signupHref={signupHref}>
       <Seo
-        title={`${PRODUCT_NAME} — Controle sua transportadora em um só lugar`}
-        description={`${PRODUCT_NAME} concentra frota, viagens, gastos, manutenção, pneus, documentos, fiscal e telemetria. ${trialDays} dias para testar o Starter.`}
+        title={`${PRODUCT_NAME} — Custo e lucro da sua transportadora em um só lugar`}
+        description={`${PRODUCT_NAME} concentra frota, viagens com lucro, gastos, manutenção, pneus, documentos, CT-e, MDF-e, CIOT e telemetria. ${trialDays} dias para testar o plano Gestão, sem cartão.`}
         path="/"
       />
 
-      <section className="relative isolate min-h-[720px] overflow-hidden bg-primary-dark lg:min-h-[760px]">
-        <img
-          src={HERO_IMG}
-          alt="Caminhão em operação na rodovia"
-          className="absolute inset-0 h-full w-full object-cover object-[68%_center]"
-          width={1920}
-          height={1080}
-          fetchPriority="high"
-        />
+      {/* ───────────── Topo ───────────── */}
+      <section className="relative isolate overflow-hidden bg-[#06101f] text-white">
         <div
-          className="absolute inset-0 bg-[radial-gradient(circle_at_75%_38%,rgba(255,255,255,.12),transparent_27%),linear-gradient(90deg,#081a2c_0%,rgba(8,26,44,.96)_35%,rgba(8,26,44,.45)_72%,rgba(8,26,44,.2)_100%)]"
+          className="absolute inset-0 -z-10 opacity-[0.18] [background-image:linear-gradient(rgba(148,163,184,.25)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,.25)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]"
           aria-hidden
         />
         <div
-          className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-primary-dark/40 to-transparent"
+          className="absolute -top-40 left-1/2 -z-10 h-[38rem] w-[60rem] -translate-x-1/2 rounded-full bg-secondary/25 blur-[120px]"
           aria-hidden
         />
-        <div className="relative mx-auto flex min-h-[720px] max-w-6xl items-center px-4 py-20 sm:px-6 lg:min-h-[760px]">
-          <div className="max-w-2xl pt-10">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-secondary-light backdrop-blur-sm">
-              <span className="h-1.5 w-1.5 rounded-full bg-secondary-light" />{" "}
+        <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pb-20 pt-16 sm:px-6 sm:pt-20 lg:grid-cols-[1fr_1.15fr] lg:gap-10 lg:pb-28 lg:pt-24">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-secondary-light backdrop-blur">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-secondary-light opacity-60 motion-reduce:hidden" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-secondary-light" />
+              </span>
               Gestão feita para transportadoras
             </div>
-            <h1 className="max-w-3xl text-4xl font-bold leading-[1.06] tracking-[-0.035em] text-white sm:text-6xl lg:text-[4.5rem]">
+            <h1 className="mt-6 text-[2.6rem] text-white font-bold leading-[1.04] tracking-[-0.04em] sm:text-6xl lg:text-[4.1rem]">
               Mais controle.
               <br />
-              <span className="text-secondary-light">Menos improviso.</span>
+              <span className="bg-gradient-to-r from-secondary-light via-cyan-300 to-emerald-300 bg-clip-text text-transparent">
+                Menos improviso.
+              </span>
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-7 text-slate-200 sm:text-lg">
-              O {PRODUCT_NAME} conecta frota, viagens, gastos, manutenção,
-              pneus, documentos, fiscal e telemetria para sua transportadora
-              saber quanto custa cada quilômetro, todos os dias.
+            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
+              Saiba quanto custa cada quilômetro e quanto sobra de cada viagem.
+              Frota, gastos, manutenção, fiscal e telemetria no mesmo sistema,
+              no escritório e no celular.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                to={signupHref}
-                onClick={() =>
-                  trackFunnel("cta_start", { lid: "starter", location: "hero" })
-                }
-              >
+            <div className="mt-9 flex flex-wrap items-center gap-3">
+              {startLink(
+                "hero",
                 <Button
                   variant="secondary"
                   size="lg"
-                  className="group gap-2 shadow-lg shadow-secondary/20"
+                  className="group gap-2 shadow-[0_10px_40px_-8px_rgba(34,211,238,.6)]"
                 >
                   Começar agora <ArrowIcon />
-                </Button>
-              </Link>
+                </Button>,
+              )}
               <SalesContactButton
                 location="hero"
-                className="border-white/25 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20"
+                className="border-white/20 bg-white/5 text-white backdrop-blur hover:bg-white/10"
               />
-              <a href="#produto">
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="border-white/25 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20"
-                >
-                  Ver como funciona
-                </Button>
-              </a>
             </div>
-            <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-200">
-              <span className="flex items-center gap-2">
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
+              <li className="flex items-center gap-2">
                 <CheckIcon /> {trialDays} dias para testar
-              </span>
-              <span className="flex items-center gap-2">
+              </li>
+              <li className="flex items-center gap-2">
                 <CheckIcon /> Sem cartão no cadastro
-              </span>
-              <span className="flex items-center gap-2">
-                <CheckIcon /> Starter até 8 veículos
-              </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckIcon /> Suporte por WhatsApp
+              </li>
+            </ul>
+          </div>
+
+          <div className="relative mx-auto w-full max-w-2xl pb-16 sm:pb-24 lg:mx-0">
+            <div className="relative overflow-hidden rounded-[2rem] border border-white/10 shadow-[0_40px_120px_-20px_rgba(8,145,178,.45)]">
+              <img
+                src={TRUCK_IMG}
+                alt="Caminhão com carreta na rodovia ao pôr do sol"
+                className="block aspect-[4/3] w-full object-cover object-[60%_center]"
+                width={1920}
+                height={1280}
+                fetchPriority="high"
+              />
+              <div
+                className="absolute inset-0 bg-gradient-to-t from-[#06101f]/70 via-transparent to-transparent"
+                aria-hidden
+              />
+            </div>
+            <div className="absolute -bottom-2 left-3 w-[70%] sm:-left-8 sm:w-[62%]">
+              <BrowserFrame title={`${PRODUCT_NAME} · Painel`} dark>
+                <img
+                  src={SHOT("painel")}
+                  alt={`Painel do ${PRODUCT_NAME} com custo do mês, custo por km e frota`}
+                  className="block w-full"
+                  width={2040}
+                  height={1275}
+                />
+              </BrowserFrame>
+            </div>
+            <div className="absolute right-6 top-6 hidden rounded-2xl border border-white/15 bg-slate-950/70 px-4 py-3 shadow-xl backdrop-blur-md sm:block">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
+                Lucro por viagem
+              </p>
+              <p className="mt-0.5 text-sm font-medium text-white">
+                Frete menos despesas, na hora
+              </p>
             </div>
           </div>
         </div>
-        <div className="absolute bottom-7 right-6 hidden rounded-2xl border border-white/15 bg-white/10 p-4 text-white backdrop-blur-md lg:block">
-          <p className="text-xs uppercase tracking-[0.16em] text-slate-300">
-            Custo por km
-          </p>
-          <p className="mt-1 text-sm font-semibold">
-            Da frota, de cada placa e de cada viagem.
-          </p>
+        <div className="border-t border-white/10 bg-white/[0.03]">
+          <ul
+            className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-4 px-4 py-6 text-sm text-slate-300 sm:px-6 md:grid-cols-5"
+            aria-label="Diferenciais"
+          >
+            {TRUST_ITEMS.map(([icon, label]) => (
+              <li key={label} className="flex items-center gap-2.5">
+                <Icon name={icon} className="h-5 w-5 shrink-0 text-secondary-light" />
+                {label}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      <section
-        className="relative z-10 -mt-8 mx-auto max-w-6xl px-4 sm:px-6"
-        aria-label="Benefícios principais"
-      >
-        <div className="grid overflow-hidden rounded-2xl border border-border bg-white shadow-[0_18px_60px_rgba(8,26,44,.12)] sm:grid-cols-3">
-          {HERO_HIGHLIGHTS.map(([number, title, text]) => (
-            <div
-              key={number}
-              className="border-b border-border p-5 last:border-0 sm:border-b-0 sm:border-r sm:last:border-r-0 sm:p-6"
-            >
-              <p className="text-xs font-bold tracking-[0.18em] text-secondary">
-                {number}
-              </p>
-              <p className="mt-2 font-semibold text-primary-dark">{title}</p>
-              <p className="mt-1 text-sm leading-relaxed text-text-secondary">
-                {text}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="bg-white py-20 sm:py-28" id="produto">
+      {/* ───────────── Vitrine de recursos ───────────── */}
+      <section className="bg-white py-20 sm:py-28" id="recursos">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="grid items-end gap-6 lg:grid-cols-[1fr_auto]">
-            <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary">
-                O produto
+          <SectionHeading
+            eyebrow="Por que o ATrack"
+            title="Pare de descobrir o prejuízo no fim do mês."
+            text="Cada viagem, gasto e documento vira número na hora. Você enxerga o que dá lucro, o que está vencendo e quem está devendo."
+          />
+          <div className="mt-12 grid gap-5 lg:grid-cols-3">
+            <ShowcaseCard
+              className="lg:col-span-2"
+              tag="Todos os planos"
+              title="Lucro de cada viagem"
+              text="Informe o frete e lance as despesas da estrada. O sistema mostra o lucro, a margem e o custo por km de cada viagem."
+              image={SHOT("viagem-detalhe")}
+              alt="Detalhe de uma viagem com frete, despesas e lucro"
+              position="100% 70%"
+            />
+            <ShowcaseCard
+              tag="Gestão Total"
+              title="Fretes a receber"
+              text="Quanto cada cliente deve, o que já venceu e há quantos dias."
+              image={SHOT("fretes")}
+              alt="Fretes a receber por cliente"
+              position="0% 0%"
+            />
+            <article className="flex flex-col overflow-hidden rounded-3xl bg-primary-dark p-6 text-white sm:p-7">
+              <span className="inline-flex w-fit rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-secondary-light">
+                Gestão Pro e Gestão Total
+              </span>
+              <h3 className="mt-3 text-xl font-bold tracking-[-0.02em] text-white">
+                Fiscal encadeado
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-slate-300">
+                Da nota do cliente ao CIOT sem redigitar: cada documento
+                aproveita os dados do anterior.
               </p>
-              <h2 className="mt-3 text-3xl font-bold tracking-[-0.025em] text-primary-dark sm:text-4xl">
-                A operação inteira no seu campo de visão.
+              <ol className="mt-6 space-y-2.5">
+                {FISCAL_FLOW.map(([doc, hint], i) => (
+                  <li
+                    key={doc}
+                    className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary/20 text-xs font-bold text-secondary-light">
+                      {i + 1}
+                    </span>
+                    <span className="font-semibold text-white">{doc}</span>
+                    <span className="ml-auto text-xs text-slate-400">{hint}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-4 text-xs text-slate-400">
+                No Gestão, como adicional de {formatPlanPrice(FISCAL_ADDON.mensalBrl)}/mês.
+              </p>
+            </article>
+            <ShowcaseCard
+              className="lg:col-span-2"
+              tag="Telemetria"
+              title="Ranking de motoristas"
+              text="Nota de condução, excessos, frenagens e consumo de cada motorista, direto do rastreador. Ideal para premiar quem economiza."
+              image={SHOT("ranking")}
+              alt="Ranking de motoristas com nota e consumo"
+              position="0% 30%"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ───────────── Faixa da estrada ───────────── */}
+      <section className="bg-white pb-20 sm:pb-28">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="grid overflow-hidden rounded-[2rem] bg-[#06101f] text-white lg:grid-cols-[1fr_1.15fr]">
+            <div className="px-6 py-12 sm:px-12 sm:py-16 lg:py-20">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary-light">
+                Feito para quem vive na estrada
+              </p>
+              <h2 className="mt-3 text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">
+                Do pátio ao destino, cada quilômetro vira informação.
               </h2>
-              <p className="mt-4 text-base leading-7 text-text-secondary">
-                Simples de usar no dia a dia e completo o bastante para a
-                rotina de uma transportadora — da frota aos indicadores.
-              </p>
+              <ul className="mt-7 space-y-3 text-sm text-slate-200 sm:text-base">
+                {[
+                  "Custo por km de cada placa e de cada viagem",
+                  "Documentos e CNH com aviso antes de vencer",
+                  "Com telemetria: mapa, condução e alerta de queda de combustível",
+                ].map((t) => (
+                  <li key={t} className="flex gap-2.5">
+                    <CheckIcon />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
+            <img
+              src={ESTRADA_IMG}
+              alt="Caminhão bitrem em rodovia entre morros"
+              className="h-64 w-full object-cover object-[35%_center] sm:h-80 lg:h-full"
+              loading="lazy"
+              width={1600}
+              height={1066}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ───────────── Tour pelas telas ───────────── */}
+      <section className="bg-slate-50 py-20 sm:py-28" id="produto">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <SectionHeading
+              eyebrow="Conheça o sistema"
+              title="Telas reais, prontas para o dia a dia."
+              text="Simples para quem lança e completo para quem decide. Clique para ver cada parte."
+            />
             <a
               href="#beneficios"
-              className="hidden items-center gap-2 text-sm font-semibold text-secondary transition hover:gap-3 sm:flex"
+              className="group hidden items-center gap-2 text-sm font-semibold text-secondary sm:flex"
             >
-              Explorar recursos <ArrowIcon />
+              Ver tudo o que faz <ArrowIcon />
             </a>
           </div>
-          <div className="mt-10 grid gap-6 lg:grid-cols-[17rem_1fr]">
+          <div className="mt-10 grid gap-6 lg:grid-cols-[16rem_1fr]">
             <div
               role="tablist"
               aria-label="Telas do sistema"
@@ -415,17 +717,21 @@ export default function Landing() {
                     role="tab"
                     aria-selected={ativo}
                     onClick={() => setScreenId(item.id)}
-                    className={`shrink-0 rounded-xl border px-4 py-3 text-left transition lg:w-full ${
+                    className={`shrink-0 rounded-xl px-4 py-2.5 text-left transition lg:w-full ${
                       ativo
-                        ? "border-secondary bg-secondary/10 shadow-sm"
-                        : "border-border bg-white hover:border-secondary/40"
+                        ? "bg-white shadow-[0_6px_24px_rgba(8,26,44,.08)] ring-1 ring-secondary/40"
+                        : "hover:bg-white/70"
                     }`}
                   >
-                    <span className="flex items-center gap-2 text-sm font-semibold text-primary-dark">
+                    <span
+                      className={`flex items-center gap-2 text-sm font-semibold ${
+                        ativo ? "text-primary-dark" : "text-text-secondary"
+                      }`}
+                    >
                       {item.title}
-                      {item.addon ? (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
-                          Telemetria
+                      {item.tag ? (
+                        <span className="rounded-full bg-secondary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-secondary-dark">
+                          {item.tag}
                         </span>
                       ) : null}
                     </span>
@@ -439,24 +745,16 @@ export default function Landing() {
               })}
             </div>
             <figure className="min-w-0">
-              <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_24px_70px_rgba(8,26,44,.16)]">
-                <div className="flex items-center gap-2 border-b border-border bg-slate-50 px-4 py-2.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                  <span className="ml-2 truncate text-xs font-medium text-text-secondary">
-                    {PRODUCT_NAME} · {screen.title}
-                  </span>
-                </div>
+              <BrowserFrame title={`${PRODUCT_NAME} · ${screen.title}`}>
                 <img
                   key={screen.id}
                   src={screen.image}
                   alt={`Tela ${screen.title} do ${PRODUCT_NAME}`}
                   className="block w-full"
-                  width={1360}
-                  height={screen.id === "painel" ? 850 : 760}
+                  width={1668}
+                  height={screen.id === "painel" ? 1043 : 1140}
                 />
-              </div>
+              </BrowserFrame>
               <figcaption className="mt-3 text-sm leading-6 text-text-secondary lg:hidden">
                 {screen.text}
               </figcaption>
@@ -468,40 +766,59 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ───────────── Como começar ───────────── */}
+      <section className="bg-white py-20 sm:py-28" id="como-funciona">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <SectionHeading
+            center
+            eyebrow="Como começar"
+            title="Em uso no mesmo dia."
+            text="Sem instalação e sem treinamento longo. Se precisar, o suporte por WhatsApp ajuda."
+          />
+          <ol className="relative mt-14 grid gap-6 md:grid-cols-3">
+            <div
+              className="absolute left-[16%] right-[16%] top-6 hidden h-px bg-gradient-to-r from-transparent via-secondary/40 to-transparent md:block"
+              aria-hidden
+            />
+            {STEPS.map((step, i) => (
+              <li key={step.title} className="relative text-center">
+                <span className="relative mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-dark text-lg font-bold text-white shadow-lg ring-8 ring-white">
+                  {i + 1}
+                </span>
+                <h3 className="mt-5 text-lg font-bold text-primary-dark">{step.title}</h3>
+                <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-text-secondary">
+                  {step.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* ───────────── Tudo o que faz ───────────── */}
       <section className="bg-slate-50 py-20 sm:py-28" id="beneficios">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary">
-              Funcionalidades
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-[-0.025em] text-primary-dark sm:text-4xl">
-              Tudo o que o {PRODUCT_NAME} faz
-            </h2>
-            <p className="mt-4 text-base leading-7 text-text-secondary">
-              Do cadastro do caminhão ao manifesto fiscal. Comece pelo
-              essencial e ative o resto quando a operação pedir.
-            </p>
-          </div>
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <SectionHeading
+            eyebrow="Funcionalidades"
+            title={`Tudo o que o ${PRODUCT_NAME} faz`}
+            text="Do cadastro do caminhão ao manifesto fiscal. Comece pelo essencial e ative o resto quando a operação pedir."
+          />
+          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {MODULE_GROUPS.map((group) => (
               <li
                 key={group.title}
-                className="flex flex-col rounded-2xl border border-border bg-white p-6"
+                className="flex flex-col rounded-3xl border border-border bg-white p-6 transition hover:border-secondary/40 hover:shadow-[0_18px_50px_rgba(8,26,44,.08)] sm:p-7"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-lg font-semibold text-primary-dark">
-                    {group.title}
-                  </h3>
-                  <span className="shrink-0 rounded-full bg-secondary/10 px-2.5 py-1 text-[11px] font-semibold text-secondary">
-                    {group.plan}
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-secondary/15 to-emerald-400/15 text-secondary-dark">
+                    <Icon name={group.icon} className="h-5 w-5" />
                   </span>
+                  <h3 className="text-lg font-bold text-primary-dark">{group.title}</h3>
                 </div>
+                <p className="mt-3 text-xs font-semibold text-secondary-dark">{group.plan}</p>
                 <ul className="mt-4 space-y-2.5">
                   {group.items.map((item) => (
-                    <li
-                      key={item}
-                      className="flex gap-2 text-sm leading-6 text-text-secondary"
-                    >
+                    <li key={item} className="flex gap-2 text-sm leading-6 text-text-secondary">
                       <CheckIcon />
                       <span>{item}</span>
                     </li>
@@ -511,24 +828,28 @@ export default function Landing() {
             ))}
           </ul>
 
-          <div className="mt-12 grid items-center gap-10 overflow-hidden rounded-3xl bg-primary-dark px-6 pt-10 text-white sm:px-10 lg:grid-cols-[1fr_auto] lg:pt-0">
-            <div className="lg:py-12">
+          <div className="relative mt-14 grid items-center gap-10 overflow-hidden rounded-[2rem] bg-[#06101f] px-6 pt-10 text-white sm:px-12 lg:grid-cols-[1fr_auto] lg:pt-0">
+            <div
+              className="absolute -right-20 -top-24 h-80 w-80 rounded-full bg-secondary/30 blur-[100px]"
+              aria-hidden
+            />
+            <div className="relative lg:py-14">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary-light">
                 Do escritório à estrada
               </p>
               <h3 className="mt-3 text-2xl font-bold tracking-[-0.02em] text-white sm:text-3xl">
-                A viagem acontece no celular. O custo aparece no escritório.
+                A viagem acontece no celular. O resultado aparece no escritório.
               </h3>
               <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">
-                Abra a viagem, lance pedágio e combustível na hora e encerre
-                com o km final. O painel do gestor já mostra o custo por km da
+                O motorista abre a viagem, lança pedágio e combustível na hora e
+                encerra com o km final. O gestor já vê o custo por km e o lucro da
                 viagem, sem planilha no fim do mês.
               </p>
             </div>
             <img
               src={SHOT("celular")}
               alt={`Tela de viagens do ${PRODUCT_NAME} no celular`}
-              className="mx-auto h-[380px] w-56 rounded-t-[2rem] border-[6px] border-b-0 border-slate-700 object-cover object-top shadow-2xl sm:h-[420px] sm:w-64 lg:mt-10"
+              className="relative mx-auto h-[380px] w-56 rounded-t-[2rem] border-[6px] border-b-0 border-slate-700 object-cover object-top shadow-2xl sm:h-[420px] sm:w-64 lg:mt-12"
               loading="lazy"
               width={390}
               height={844}
@@ -537,28 +858,18 @@ export default function Landing() {
         </div>
       </section>
 
-      <section
-        id="precos"
-        className="scroll-mt-20 border-y border-border bg-white py-20 sm:py-28"
-      >
+      {/* ───────────── Planos ───────────── */}
+      <section id="precos" className="scroll-mt-20 bg-white py-20 sm:py-28">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-            <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary">
-                Planos transparentes
-              </p>
-              <h2 className="mt-3 text-3xl font-bold tracking-[-0.025em] text-primary-dark sm:text-4xl">
-                Escolha o ritmo da sua operação.
-              </h2>
-              <p className="mt-4 text-base leading-7 text-text-secondary">
-                Starter organiza a frota. Fiscal e Completo sobem capacidade e
-                abrem NF-e, estoque e emissão. Telemetria fica como add-on.
-                Comece pelo essencial e evolua quando precisar.
-              </p>
-            </div>
+            <SectionHeading
+              eyebrow="Planos transparentes"
+              title="Escolha o ritmo da sua operação."
+              text="Gestão para frotas de até 5 caminhões, com emissão fiscal como adicional. Gestão Pro e Gestão Total já incluem CT-e, MDF-e, CIOT, NF-e e estoque, com atendimento mais próximo."
+            />
             <Link
               to="/planos"
-              className="flex items-center gap-2 text-sm font-semibold text-secondary hover:gap-3"
+              className="group flex shrink-0 items-center gap-2 text-sm font-semibold text-secondary"
             >
               Comparar todos os planos <ArrowIcon />
             </Link>
@@ -580,6 +891,7 @@ export default function Landing() {
               trialDays={trialDays}
             />
           </div>
+          <PlanExtras />
           <div className="mt-12">
             <PlanComparison />
           </div>
@@ -589,26 +901,25 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ───────────── Perguntas ───────────── */}
       <section className="bg-slate-50 py-20 sm:py-28" id="faq">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <div className="text-center">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary">
-              Dúvidas?
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-[-0.025em] text-primary-dark sm:text-4xl">
-              Perguntas frequentes
-            </h2>
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[20rem_1fr] lg:gap-16">
+          <div className="lg:sticky lg:top-28 lg:self-start">
+            <SectionHeading
+              eyebrow="Dúvidas?"
+              title="Perguntas frequentes"
+              text="Não achou a resposta? Fale com a gente."
+            />
+            <SalesContactButton location="faq" className="mt-6" />
           </div>
-          <dl className="mt-10 space-y-3">
+          <dl className="space-y-3">
             {faqItems.map((item, index) => {
               const isOpen = openFaq === index;
               return (
                 <div
                   key={item.q}
                   className={`overflow-hidden rounded-2xl border bg-white transition ${
-                    isOpen
-                      ? "border-secondary/50 shadow-sm"
-                      : "border-border"
+                    isOpen ? "border-secondary/50 shadow-sm" : "border-border"
                   }`}
                 >
                   <dt>
@@ -620,8 +931,8 @@ export default function Landing() {
                     >
                       <span>{item.q}</span>
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xl font-normal text-secondary transition-transform ${
-                          isOpen ? "rotate-45" : ""
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xl font-normal transition ${
+                          isOpen ? "rotate-45 bg-secondary text-white" : "bg-slate-100 text-secondary"
                         }`}
                       >
                         +
@@ -640,58 +951,53 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="relative overflow-hidden py-24 text-white sm:py-32">
-        <img
-          src={ESTRADA_IMG}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-          loading="lazy"
-          width={1600}
-          height={900}
-        />
-        <div className="absolute inset-0 bg-primary-dark/85" aria-hidden />
-        <div className="relative mx-auto max-w-3xl px-4 text-center sm:px-6">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary-light">
-            Pronto para organizar a operação?
-          </p>
-          <h2 className="mt-4 text-3xl font-bold tracking-[-0.025em] text-white sm:text-5xl">
-            Comece com a frota da sua empresa.
-          </h2>
-          <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-200">
-            {trialDays} dias no Starter. Sem cartão no cadastro e sem
-            compromisso para começar.
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link
-              to={signupHref}
-              onClick={() =>
-                trackFunnel("cta_start", {
-                  lid: "starter",
-                  location: "footer_cta",
-                })
-              }
-            >
-              <Button
-                variant="secondary"
-                size="lg"
-                className="gap-2 shadow-lg shadow-secondary/20"
-              >
-                Começar agora <ArrowIcon />
-              </Button>
-            </Link>
-            <SalesContactButton
-              location="footer_cta"
-              className="border-white/30 bg-white/10 text-white hover:bg-white/20"
-            />
-            <Link to="/planos">
-              <Button
-                variant="outline"
-                size="lg"
+      {/* ───────────── Chamada final ───────────── */}
+      <section className="px-4 py-20 sm:px-6 sm:py-24">
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] px-6 py-16 text-center text-white sm:px-12 sm:py-20">
+          <div
+            className="absolute inset-0 bg-[linear-gradient(135deg,#06101f_0%,#0b2236_55%,#0e7490_100%)]"
+            aria-hidden
+          />
+          <div
+            className="absolute inset-0 opacity-[0.15] [background-image:linear-gradient(rgba(148,163,184,.3)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,.3)_1px,transparent_1px)] [background-size:48px_48px]"
+            aria-hidden
+          />
+          <div className="relative mx-auto max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary-light">
+              Pronto para organizar a operação?
+            </p>
+            <h2 className="mt-4 text-3xl font-bold tracking-[-0.03em] text-white sm:text-5xl">
+              Comece hoje com a frota da sua empresa.
+            </h2>
+            <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-200">
+              {trialDays} dias no plano Gestão. Sem cartão no cadastro e sem
+              compromisso para começar.
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              {startLink(
+                "footer_cta",
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="group gap-2 shadow-[0_10px_40px_-8px_rgba(34,211,238,.6)]"
+                >
+                  Começar agora <ArrowIcon />
+                </Button>,
+              )}
+              <SalesContactButton
+                location="footer_cta"
                 className="border-white/30 bg-white/10 text-white hover:bg-white/20"
-              >
-                Ver planos
-              </Button>
-            </Link>
+              />
+              <Link to="/planos">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="border-white/30 bg-white/10 text-white hover:bg-white/20"
+                >
+                  Ver planos
+                </Button>
+              </Link>
+            </div>
           </div>
         </div>
       </section>

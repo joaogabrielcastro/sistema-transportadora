@@ -133,6 +133,23 @@ export const config = {
         complete: (process.env.STRIPE_PRICE_COMPLETE || "").trim(),
       };
     },
+    /** Telemetria com rastreador emprestado: mensalidade por caminhão e adesão (uma vez). */
+    get telemetryPrices() {
+      return {
+        monthly: (process.env.STRIPE_PRICE_TELEMETRIA_MENSAL || "").trim(),
+        setup: (process.env.STRIPE_PRICE_TELEMETRIA_ADESAO || "").trim(),
+        // Gestão Total: adesão pela metade (preço próprio no Stripe).
+        setupTotal: (process.env.STRIPE_PRICE_TELEMETRIA_ADESAO_TOTAL || "").trim(),
+      };
+    },
+    /** Adicional fiscal do plano Gestão (R$ 149/mês, recorrente). */
+    get fiscalAddonPrice() {
+      return (process.env.STRIPE_PRICE_ADICIONAL_FISCAL || "").trim();
+    },
+    /** Quem recebe o aviso de nova contratação de telemetria (para enviar o rastreador). */
+    get notifyEmail() {
+      return (process.env.BILLING_NOTIFY_EMAIL || "").trim();
+    },
     get enabled() {
       return Boolean((process.env.STRIPE_SECRET_KEY || "").trim());
     },

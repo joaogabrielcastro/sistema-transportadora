@@ -41,6 +41,7 @@ export const NAV_SECTIONS = [
     label: "Operação",
     items: [
       { path: "/viagens", label: "Viagens", icon: "route", permission: PERMISSIONS.VIAGENS_READ, keywords: "viagem operacao saida destino despesas motorista frete" },
+      { path: "/fretes-a-receber", label: "Fretes a receber", icon: "money", feature: "fretes_receber", permission: PERMISSIONS.VIAGENS_FINANCEIRO, keywords: "contas a receber cliente vencido pagamento cobranca financeiro" },
       { path: "/manutencao-gastos", label: "Manutenção e gastos", icon: "wrench", permission: PERMISSIONS.GASTOS_READ, keywords: "despesas combustivel abastecimento multas pedagio checklist" },
       { path: "/relatorios", label: "Relatórios", icon: "chart", permission: PERMISSIONS.REPORTS_READ, keywords: "custo por km indicadores exportar" },
       { path: "/ordem-coleta", label: "Ordem de coleta", icon: "clipboard", feature: "ordem_coleta", permission: PERMISSIONS.ORDEM_SEND, keywords: "coleta envio" },
@@ -55,6 +56,7 @@ export const NAV_SECTIONS = [
       { path: "/telemetria", label: "Monitoramento", icon: "signal", exact: true, permission: PERMISSIONS.TELEMETRY_READ, keywords: "mapa rastreamento ao vivo gps" },
       { path: "/telemetria/historico", label: "Histórico", icon: "clock", permission: PERMISSIONS.TELEMETRY_READ, keywords: "rotas trajetos" },
       { path: "/telemetria/conducao", label: "Condução", icon: "gauge", permission: PERMISSIONS.TELEMETRY_READ, keywords: "frenagem brusca aceleracao excesso velocidade motorista comportamento" },
+      { path: "/telemetria/ranking", label: "Ranking de motoristas", icon: "users", feature: "ranking_motoristas", permission: PERMISSIONS.TELEMETRY_READ, keywords: "melhor motorista nota pontuacao economia consumo" },
       { path: "/telemetria/dispositivos", label: "Dispositivos", icon: "device", permission: PERMISSIONS.TELEMETRY_READ, keywords: "rastreadores imei" },
       { path: "/telemetria/geocercas", label: "Geocercas", icon: "map", permission: PERMISSIONS.TELEMETRY_READ, keywords: "cercas areas" },
       { path: "/telemetria/config", label: "Ajustes", icon: "cog", permission: PERMISSIONS.TELEMETRY_READ, keywords: "telemetria plano retencao equipamentos" },

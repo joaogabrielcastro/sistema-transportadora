@@ -24,6 +24,7 @@ import {
   EncerrarViagemModal,
   ExcluirViagemModal,
   MotivoModal,
+  RecebimentoFreteModal,
 } from "../../components/viagens/ViagemModals.jsx";
 import { useToast } from "../../components/ui/useToast.js";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -34,8 +35,11 @@ import {
   useViagemMutation,
   useViagemQuery,
 } from "../../hooks/queries/useViagensQueries.js";
+import { featureEnabled } from "../../utils/billing.js";
 import {
+  FRETE_SITUACAO,
   HISTORICO_LABEL,
+  fmtDia,
   fmtCustoKm,
   fmtDataHora,
   fmtKm,
@@ -96,6 +100,8 @@ export default function ViagemDetail() {
   }
 
   const fin = v.financeiro_visivel;
+  const fretes = fin && featureEnabled(user, "fretes_receber") && v.frete_situacao;
+  const sitFrete = fretes ? FRETE_SITUACAO[v.frete_situacao] : null;
   const despesasVisiveis = Array.isArray(v.despesas);
   const aberta = v.status === "em_andamento";
   const podeDespesa = can(PERMISSIONS.VIAGENS_DESPESAS_CREATE) && ["em_andamento", "finalizada"].includes(v.status);
@@ -337,6 +343,30 @@ export default function ViagemDetail() {
               {v.valor_frete != null && v.status !== "finalizada" ? (
                 <p className="mt-3 text-xs text-text-secondary">Parcial: o lucro muda conforme novas despesas são lançadas.</p>
               ) : null}
+              {sitFrete ? (
+                <div className="mt-4 space-y-3 border-t border-border pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="text-text-secondary">Pagamento do frete</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${sitFrete.cls}`}>{sitFrete.label}</span>
+                  </div>
+                  <p className="text-xs text-text-secondary">
+                    {v.frete_situacao === "recebido"
+                      ? `Recebido em ${fmtDia(v.frete_recebido_em)}`
+                      : v.frete_vencimento
+                        ? `Vencimento em ${fmtDia(v.frete_vencimento)}`
+                        : "Sem vencimento. Informe em Editar para acompanhar em Fretes a receber."}
+                  </p>
+                  {v.frete_situacao === "recebido" ? (
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setModal("desfazerRecebimento")}>
+                      Desfazer recebimento
+                    </Button>
+                  ) : (
+                    <Button type="button" size="sm" onClick={() => setModal("receber")}>
+                      <Icon name="check" className="h-4 w-4" /> Marcar frete como recebido
+                    </Button>
+                  )}
+                </div>
+              ) : null}
             </Card>
           ) : null}
           {fin && v.despesas_por_categoria?.length ? (
@@ -400,6 +430,16 @@ export default function ViagemDetail() {
 
       <EncerrarViagemModal viagem={v} isOpen={modal === "encerrar"} onClose={close} />
       <EditarViagemModal viagem={v} isOpen={modal === "editar"} onClose={close} />
+      <RecebimentoFreteModal viagem={v} isOpen={modal === "receber"} onClose={close} />
+      <MotivoModal
+        isOpen={modal === "desfazerRecebimento"}
+        onClose={close}
+        title="Desfazer o recebimento do frete?"
+        description="O frete volta para Fretes a receber. O motivo fica no histórico da viagem."
+        confirmLabel="Desfazer recebimento"
+        request={{ method: "DELETE", url: `/viagens/${v.id}/recebimento` }}
+        successMessage="Recebimento desfeito"
+      />
       <DespesaModal viagem={v} despesa={despesaSel} isOpen={modal === "despesa"} onClose={close} financeiroVisivel={fin} />
       <MotivoModal
         isOpen={modal === "cancelar"}

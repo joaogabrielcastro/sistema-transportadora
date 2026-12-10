@@ -14,6 +14,7 @@ import { BrasilNFeClient } from "./brasilNfe/BrasilNFeClient.js";
 import { logger } from "../../utils/logger.js";
 import { resolverCaminhoAbsoluto } from "./FiscalDownloadService.js";
 import { UPLOADS_ROOT } from "../../utils/uploadPaths.js";
+import { assertCanAddFiscalCnpj } from "../../utils/planQuotas.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -76,8 +77,18 @@ export class FiscalEmpresaService {
     return toPublicEmpresa(row);
   }
 
+  /** Teto de CNPJs emissores ativos do plano. */
+  static async assertCnpjQuota(tenantId) {
+    const tenant = await prisma.tenants.findUnique({
+      where: { id: Number(tenantId) },
+      select: { id: true, plan: true, billing_exempt: true, criado_em: true },
+    });
+    if (tenant) await assertCanAddFiscalCnpj(prisma, tenant);
+  }
+
   static async create(tenantId, body) {
     const data = fiscalEmpresaSchema.parse(body);
+    if (data.ativo !== false) await this.assertCnpjQuota(tenantId);
     const row = await prisma.fiscal_empresas.create({
       data: {
         tenant_id: Number(tenantId),
@@ -111,8 +122,9 @@ export class FiscalEmpresaService {
   }
 
   static async update(tenantId, id, body) {
-    await findOwnedOr404("fiscal_empresas", id, tenantId, "Empresa fiscal");
+    const atual = await findOwnedOr404("fiscal_empresas", id, tenantId, "Empresa fiscal");
     const data = fiscalEmpresaUpdateSchema.parse(body);
+    if (data.ativo === true && atual.ativo === false) await this.assertCnpjQuota(tenantId);
 
     const patch = {};
     if (data.cnpj !== undefined) patch.cnpj = data.cnpj;

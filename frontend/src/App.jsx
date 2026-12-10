@@ -50,6 +50,7 @@ const Empresa = lazy(() => import("./Pages/Empresa.jsx"));
 const Motoristas = lazy(() => import("./Pages/Motoristas.jsx"));
 const Viagens = lazy(() => import("./Pages/viagens/Viagens.jsx"));
 const ViagemDetail = lazy(() => import("./Pages/viagens/ViagemDetail.jsx"));
+const FretesReceber = lazy(() => import("./Pages/viagens/FretesReceber.jsx"));
 const Documentos = lazy(() => import("./Pages/Documentos.jsx"));
 const Auditoria = lazy(() => import("./Pages/Auditoria.jsx"));
 const TelemetriaMonitoramento = lazy(
@@ -63,6 +64,9 @@ const TelemetriaHistorico = lazy(
 );
 const TelemetriaConducao = lazy(
   () => import("./Pages/telemetria/TelemetriaConducao.jsx"),
+);
+const TelemetriaRanking = lazy(
+  () => import("./Pages/telemetria/TelemetriaRanking.jsx"),
 );
 const TelemetriaGeocercas = lazy(
   () => import("./Pages/telemetria/TelemetriaGeocercas.jsx"),
@@ -186,6 +190,16 @@ function AppRoutes() {
           }
         />
         <Route
+          path="/fretes-a-receber"
+          element={
+            <FeatureRoute feature="fretes_receber">
+              <GuardedRoute permission={PERMISSIONS.VIAGENS_FINANCEIRO}>
+                <FretesReceber />
+              </GuardedRoute>
+            </FeatureRoute>
+          }
+        />
+        <Route
           path="/viagens/:id"
           element={
             <GuardedRoute permission={PERMISSIONS.VIAGENS_READ}>
@@ -255,6 +269,19 @@ function AppRoutes() {
               permission={PERMISSIONS.TELEMETRY_READ}
             >
               <TelemetriaConducao />
+            </GuardedRoute>
+          }
+        />
+        <Route
+          path="/telemetria/ranking"
+          element={
+            <GuardedRoute
+              feature="telemetria"
+              permission={PERMISSIONS.TELEMETRY_READ}
+            >
+              <FeatureRoute feature="ranking_motoristas">
+                <TelemetriaRanking />
+              </FeatureRoute>
             </GuardedRoute>
           }
         />

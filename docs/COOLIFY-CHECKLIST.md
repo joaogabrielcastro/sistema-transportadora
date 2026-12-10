@@ -152,6 +152,48 @@ npm run db:migrate
 
 ---
 
+## Telemetria com rastreador emprestado (Stripe)
+
+O cliente contrata na tela **Assinatura**: escolhe quantos caminhões e paga no Stripe.
+A telemetria liga sozinha quando o pagamento é aprovado e desliga se a assinatura for cancelada.
+
+1. No Stripe, em **Produtos**, crie o produto "Telemetria ATrack" com dois preços:
+   - **Mensal, recorrente:** R$ 150,00 por mês (por unidade = por caminhão).
+   - **Adesão, pagamento único:** R$ 500,00 (por unidade = por caminhão).
+   - **Adesão Gestão Total, pagamento único:** R$ 250,00 (por caminhão; metade da adesão para o plano Gestão Total).
+2. Na API do Coolify, adicione as variáveis com os IDs dos preços (`price_...`):
+   - `STRIPE_PRICE_TELEMETRIA_MENSAL`
+   - `STRIPE_PRICE_TELEMETRIA_ADESAO`
+   - `STRIPE_PRICE_TELEMETRIA_ADESAO_TOTAL` (sem ela, o Gestão Total paga a adesão cheia)
+   - `BILLING_NOTIFY_EMAIL`: seu e-mail, para receber o aviso de cada contratação ou cancelamento (precisa do SMTP configurado).
+3. O webhook do Stripe já existente atende a telemetria; não precisa de outro endpoint.
+4. Se mudar os valores no Stripe, mude também `TELEMETRY_COMODATO` em `frontend/src/commercial.js`
+   e `backend/src/utils/telemetryOffer.js`, que mostram a oferta nas telas.
+
+O contrato mínimo de 12 meses e a devolução do rastreador valem pelo contrato assinado com o cliente:
+o Stripe não impede o cancelamento antes do prazo. Quando isso acontece, o aviso por e-mail diz que
+foi antes do fim da fidelidade.
+
+## Planos Gestão, Gestão Pro e Gestão Total (Stripe)
+
+Os planos continuam com os mesmos identificadores internos (`starter`, `fiscal`, `complete`);
+mudaram o nome, o limite do Gestão e os preços do Gestão Pro e do Gestão Total.
+
+| Plano | Preço | Limite | Variável |
+|---|---|---|---|
+| Gestão | R$ 249/mês (sem mudança) | 5 caminhões, 2 usuários | `STRIPE_PRICE_STARTER` |
+| Gestão Pro | **R$ 749/mês** (era R$ 649) | 40 caminhões, 8 usuários | `STRIPE_PRICE_FISCAL` |
+| Gestão Total | **R$ 1.490/mês** (era R$ 999) | 100 caminhões, 20 usuários | `STRIPE_PRICE_COMPLETE` |
+| Adicional fiscal (só no Gestão) | R$ 149/mês | CT-e, MDF-e, contrato de frete e averbação | `STRIPE_PRICE_ADICIONAL_FISCAL` |
+
+1. No Stripe, crie os preços novos (recorrentes, mensais): R$ 749, R$ 1.490 e R$ 149 (produto "Adicional fiscal ATrack").
+   **Não apague os preços antigos:** os clientes que já assinam continuam neles.
+2. No Coolify, troque `STRIPE_PRICE_FISCAL` e `STRIPE_PRICE_COMPLETE` pelos IDs novos e adicione `STRIPE_PRICE_ADICIONAL_FISCAL`.
+3. Clientes do Gestão criados antes de 11/12/2026 continuam com o limite de 8 caminhões.
+4. Ao subir do Gestão para o Gestão Pro ou Gestão Total, o adicional fiscal é cancelado automaticamente.
+5. CNPJs emissores ativos: 1 no Gestão (com adicional) e no Gestão Pro, até 5 no Gestão Total; isentos sem limite.
+   Cada CNPJ custa R$ 49,80/mês na Brasil NFe. Quem já tinha mais CNPJs ativos continua emitindo, mas não ativa outro.
+
 ## Ordem recomendada de deploy
 
 1. **API** — health OK.

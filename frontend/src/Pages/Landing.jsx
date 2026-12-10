@@ -19,6 +19,7 @@ import { trackFunnel } from "../utils/funnel.js";
 import { usePublicPlansQuery } from "../hooks/queries/usePublicPlansQuery.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
+const TRUCK_IMG = "/images/landing-hero-truck.jpg";
 const ESTRADA_IMG = "/images/landing-estrada.jpg";
 const SHOT = (nome) => `/images/sistema/${nome}.jpg`;
 
@@ -530,31 +531,37 @@ export default function Landing() {
             </ul>
           </div>
 
-          <div className="relative mx-auto w-full max-w-2xl lg:mx-0">
-            <BrowserFrame title={`${PRODUCT_NAME} · Painel`} dark>
+          <div className="relative mx-auto w-full max-w-2xl pb-16 sm:pb-24 lg:mx-0">
+            <div className="relative overflow-hidden rounded-[2rem] border border-white/10 shadow-[0_40px_120px_-20px_rgba(8,145,178,.45)]">
               <img
-                src={SHOT("painel")}
-                alt={`Painel do ${PRODUCT_NAME} com custo do mês, custo por km e frota`}
-                className="block w-full"
-                width={2040}
-                height={1275}
+                src={TRUCK_IMG}
+                alt="Caminhão com carreta na rodovia ao pôr do sol"
+                className="block aspect-[4/3] w-full object-cover object-[60%_center]"
+                width={1920}
+                height={1280}
                 fetchPriority="high"
               />
-            </BrowserFrame>
-            <div className="absolute -bottom-14 -right-3 hidden w-[22%] overflow-hidden rounded-[1.6rem] border-[5px] border-slate-700 bg-slate-900 shadow-2xl sm:block lg:-right-8">
-              <img
-                src={SHOT("celular")}
-                alt={`Viagens do ${PRODUCT_NAME} no celular`}
-                className="block w-full"
-                width={780}
-                height={1688}
+              <div
+                className="absolute inset-0 bg-gradient-to-t from-[#06101f]/70 via-transparent to-transparent"
+                aria-hidden
               />
             </div>
-            <div className="absolute -left-3 -bottom-8 hidden rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-3 shadow-xl backdrop-blur sm:block lg:-left-8">
+            <div className="absolute -bottom-2 left-3 w-[70%] sm:-left-8 sm:w-[62%]">
+              <BrowserFrame title={`${PRODUCT_NAME} · Painel`} dark>
+                <img
+                  src={SHOT("painel")}
+                  alt={`Painel do ${PRODUCT_NAME} com custo do mês, custo por km e frota`}
+                  className="block w-full"
+                  width={2040}
+                  height={1275}
+                />
+              </BrowserFrame>
+            </div>
+            <div className="absolute right-6 top-6 hidden rounded-2xl border border-white/15 bg-slate-950/70 px-4 py-3 shadow-xl backdrop-blur-md sm:block">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
                 Lucro por viagem
               </p>
-              <p className="mt-0.5 text-sm font-medium text-slate-200">
+              <p className="mt-0.5 text-sm font-medium text-white">
                 Frete menos despesas, na hora
               </p>
             </div>
@@ -638,6 +645,42 @@ export default function Landing() {
               image={SHOT("ranking")}
               alt="Ranking de motoristas com nota e consumo"
               position="0% 30%"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ───────────── Faixa da estrada ───────────── */}
+      <section className="bg-white pb-20 sm:pb-28">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="grid overflow-hidden rounded-[2rem] bg-[#06101f] text-white lg:grid-cols-[1fr_1.15fr]">
+            <div className="px-6 py-12 sm:px-12 sm:py-16 lg:py-20">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-secondary-light">
+                Feito para quem vive na estrada
+              </p>
+              <h2 className="mt-3 text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">
+                Do pátio ao destino, cada quilômetro vira informação.
+              </h2>
+              <ul className="mt-7 space-y-3 text-sm text-slate-200 sm:text-base">
+                {[
+                  "Custo por km de cada placa e de cada viagem",
+                  "Documentos e CNH com aviso antes de vencer",
+                  "Com telemetria: mapa, condução e alerta de queda de combustível",
+                ].map((t) => (
+                  <li key={t} className="flex gap-2.5">
+                    <CheckIcon />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <img
+              src={ESTRADA_IMG}
+              alt="Caminhão bitrem em rodovia entre morros"
+              className="h-64 w-full object-cover object-[35%_center] sm:h-80 lg:h-full"
+              loading="lazy"
+              width={1600}
+              height={1066}
             />
           </div>
         </div>
@@ -911,16 +954,12 @@ export default function Landing() {
       {/* ───────────── Chamada final ───────────── */}
       <section className="px-4 py-20 sm:px-6 sm:py-24">
         <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] px-6 py-16 text-center text-white sm:px-12 sm:py-20">
-          <img
-            src={ESTRADA_IMG}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-            loading="lazy"
-            width={1600}
-            height={900}
+          <div
+            className="absolute inset-0 bg-[linear-gradient(135deg,#06101f_0%,#0b2236_55%,#0e7490_100%)]"
+            aria-hidden
           />
           <div
-            className="absolute inset-0 bg-[linear-gradient(135deg,rgba(6,16,31,.95)_0%,rgba(6,16,31,.85)_50%,rgba(8,145,178,.75)_100%)]"
+            className="absolute inset-0 opacity-[0.15] [background-image:linear-gradient(rgba(148,163,184,.3)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,.3)_1px,transparent_1px)] [background-size:48px_48px]"
             aria-hidden
           />
           <div className="relative mx-auto max-w-2xl">

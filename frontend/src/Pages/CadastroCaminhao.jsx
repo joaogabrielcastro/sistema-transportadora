@@ -274,6 +274,7 @@ const CadastroCaminhao = () => {
                 min={0}
                 max={FIELD_LIMITS.NUMERO_CAVALO_MAX}
                 error={errors.numero_cavalo || fieldErrors.numero_cavalo}
+                useGrouping={false}
               />
             )}
           </div>
@@ -365,7 +366,8 @@ const CadastroCaminhao = () => {
               placeholder="Ex: 2020"
               min={FIELD_LIMITS.ANO_MIN}
               max={FIELD_LIMITS.ANO_MAX}
-            />
+              useGrouping={false}
+              />
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

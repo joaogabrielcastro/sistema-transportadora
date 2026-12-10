@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   decimalsFromStep,
+  parseNumberInputEdit,
   parseNumberInputValue,
   formatNumberInputDisplay,
 } from "./numberInput.js";
@@ -119,4 +120,59 @@ describe("campo inteiro digitado dígito a dígito (km)", () => {
       assert.equal(formatNumberInputDisplay(value, { maxDecimals }), "658.012");
     });
   }
+});
+
+/** Simula a digitação no campo: a cada tecla, o texto exibido vira o valor cru e volta a ser exibido. */
+function digitar(teclas, maxDecimals, inicial = "") {
+  let cru = inicial;
+  for (const tecla of teclas) {
+    const exibido = formatNumberInputDisplay(cru, { maxDecimals });
+    cru = parseNumberInputEdit(exibido, exibido + tecla, { maxDecimals });
+  }
+  return { cru, exibido: formatNumberInputDisplay(cru, { maxDecimals }) };
+}
+
+function apagar(vezes, cruInicial, maxDecimals) {
+  let cru = cruInicial;
+  for (let i = 0; i < vezes; i += 1) {
+    const exibido = formatNumberInputDisplay(cru, { maxDecimals });
+    cru = parseNumberInputEdit(exibido, exibido.slice(0, -1), { maxDecimals });
+  }
+  return { cru, exibido: formatNumberInputDisplay(cru, { maxDecimals }) };
+}
+
+describe("digitação em campos com centavos (valor do frete)", () => {
+  it("passa de 3 dígitos sem travar", () => {
+    assert.deepEqual(digitar("22145", 2), { cru: "22145", exibido: "22.145" });
+    assert.deepEqual(digitar("1234567", 2), { cru: "1234567", exibido: "1.234.567" });
+  });
+  it("vírgula decimal depois do milhar", () => {
+    assert.deepEqual(digitar("12345,67", 2), { cru: "12345.67", exibido: "12.345,67" });
+  });
+  it("ponto digitado vira vírgula decimal", () => {
+    assert.deepEqual(digitar("4960.5", 2), { cru: "4960.5", exibido: "4.960,5" });
+  });
+  it("limita as casas decimais e ignora segunda vírgula", () => {
+    assert.deepEqual(digitar("10,999", 2), { cru: "10.99", exibido: "10,99" });
+    assert.deepEqual(digitar("10,5,3", 2), { cru: "10.53", exibido: "10,53" });
+  });
+  it("vírgula no início vira 0,", () => {
+    assert.deepEqual(digitar(",5", 2), { cru: "0.5", exibido: "0,5" });
+  });
+  it("apagar com backspace não transforma o milhar em decimal", () => {
+    assert.deepEqual(apagar(1, "22145", 2), { cru: "2214", exibido: "2.214" });
+    assert.deepEqual(apagar(2, "12345.67", 2), { cru: "12345.", exibido: "12.345," });
+    assert.deepEqual(apagar(3, "12345.67", 2), { cru: "12345", exibido: "12.345" });
+  });
+  it("três casas (litros, peso) também passam do milhar", () => {
+    assert.deepEqual(digitar("15234,125", 3), { cru: "15234.125", exibido: "15.234,125" });
+  });
+  it("inteiros (km) continuam iguais", () => {
+    assert.deepEqual(digitar("285720", null), { cru: "285720", exibido: "285.720" });
+  });
+  it("colar um valor inteiro mantém a leitura de antes", () => {
+    assert.equal(parseNumberInputEdit("", "1234.56", { maxDecimals: 2 }), "1234.56");
+    assert.equal(parseNumberInputEdit("", "1.234,56", { maxDecimals: 2 }), "1234.56");
+    assert.equal(parseNumberInputEdit("", "R$ 4.960,00", { maxDecimals: 2 }), "4960.00");
+  });
 });

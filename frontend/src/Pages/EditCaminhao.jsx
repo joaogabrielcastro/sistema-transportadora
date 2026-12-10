@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { FIELD_LIMITS } from "../utils/fieldLimits.js";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { useApiMutation, useCaminhaoByPlacaQuery } from "../hooks";
 import PageLayout from "../components/layout/PageLayout.jsx";
@@ -368,6 +369,9 @@ const EditCaminhao = () => {
                   placeholder="Opcional"
                   helperText="Deixe em branco se o cavalo ainda não foi numerado."
                   error={errors.numero_cavalo || fieldErrors.numero_cavalo}
+                  useGrouping={false}
+                min={0}
+                  max={FIELD_LIMITS.NUMERO_CAVALO_MAX}
                 />
               )}
             </div>
@@ -453,6 +457,9 @@ const EditCaminhao = () => {
                 placeholder="Ex: 2020"
                 maxLength={4}
                 error={errors.ano || fieldErrors.ano}
+                useGrouping={false}
+                min={FIELD_LIMITS.ANO_MIN}
+                max={FIELD_LIMITS.ANO_MAX}
               />
             </div>
 
@@ -466,6 +473,8 @@ const EditCaminhao = () => {
                 required
                 placeholder={isCarreta ? "Ex: 12" : "Ex: 6"}
                 error={errors.qtd_pneus || fieldErrors.qtd_pneus}
+                min={1}
+                max={30}
               />
 
               <FormField
@@ -477,6 +486,8 @@ const EditCaminhao = () => {
                 required={!isCarreta}
                 placeholder="Ex: 150000"
                 error={errors.km_atual || fieldErrors.km_atual}
+                min={0}
+                max={FIELD_LIMITS.KM_MAX}
               />
             </div>
 

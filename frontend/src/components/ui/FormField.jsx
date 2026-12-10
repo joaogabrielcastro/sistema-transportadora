@@ -4,7 +4,7 @@ import SearchableSelect from "./SearchableSelect.jsx";
 import {
   decimalsFromStep,
   formatNumberInputDisplay,
-  parseNumberInputValue,
+  parseNumberInputEdit,
 } from "../../utils/numberInput.js";
 import {
   applyInputMask,
@@ -217,7 +217,7 @@ const FormField = ({
 
       const handleNumberChange = (event) => {
         if (!onChange) return;
-        const raw = parseNumberInputValue(event.target.value, { maxDecimals });
+        const raw = parseNumberInputEdit(displayValue, event.target.value, { maxDecimals });
         onChange({
           ...event,
           target: {

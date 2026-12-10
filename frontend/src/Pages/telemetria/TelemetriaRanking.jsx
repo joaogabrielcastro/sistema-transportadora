@@ -130,7 +130,7 @@ export default function TelemetriaRanking() {
                   <DataTableHead>
                     <DataTableRow>
                       <DataTableTh width="56px">#</DataTableTh>
-                      <DataTableTh>Motorista</DataTableTh>
+                      <DataTableTh width="34%">Motorista</DataTableTh>
                       <DataTableTh align="center">Nota</DataTableTh>
                       <DataTableTh align="right">Km</DataTableTh>
                       <DataTableTh align="right">Eventos / 100 km</DataTableTh>

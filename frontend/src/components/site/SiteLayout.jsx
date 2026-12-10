@@ -21,7 +21,7 @@ export default function SiteLayout({
 }) {
   return (
     <div className="min-h-screen bg-background text-text-primary">
-      <header className="sticky top-0 z-40 border-b border-border bg-white/90 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-border/70 bg-white/80 backdrop-blur-xl supports-[backdrop-filter]:bg-white/70">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link to="/" className="flex min-w-0 items-center gap-3">
             <img
@@ -37,14 +37,26 @@ export default function SiteLayout({
             </div>
           </Link>
           <nav
-            className="flex items-center gap-2 sm:gap-4"
+            className="flex items-center gap-2 sm:gap-5"
             aria-label="Navegação comercial"
           >
             <Link
-              to="/#produto"
-              className="hidden text-sm font-medium text-text-secondary hover:text-text-primary sm:inline"
+              to="/#recursos"
+              className="hidden text-sm font-medium text-text-secondary hover:text-text-primary md:inline"
             >
-              Funcionalidades
+              Recursos
+            </Link>
+            <Link
+              to="/#produto"
+              className="hidden text-sm font-medium text-text-secondary hover:text-text-primary lg:inline"
+            >
+              Telas
+            </Link>
+            <Link
+              to="/#como-funciona"
+              className="hidden text-sm font-medium text-text-secondary hover:text-text-primary lg:inline"
+            >
+              Como funciona
             </Link>
             <Link
               to="/planos"

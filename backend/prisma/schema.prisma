@@ -339,6 +339,14 @@ model gastos {
   comprovante_path       String?       @db.VarChar(500)
   comprovante_nome       String?       @db.VarChar(255)
   comprovante_mime       String?       @db.VarChar(100)
+  /// Contas a pagar: a quem se paga.
+  fornecedor             String?       @db.VarChar(160)
+  /// Contas a pagar: dia em que foi paga (status_pagamento = pago).
+  pago_em                DateTime?     @db.Date
+  /// Contas a pagar: parcelas lançadas juntas compartilham o grupo.
+  parcela_grupo          String?       @db.VarChar(36)
+  parcela_num            Int?
+  parcela_total          Int?
   tenants                tenants       @relation(fields: [tenant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   caminhoes              caminhoes?    @relation(fields: [caminhao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   tipos_gastos           tipos_gastos? @relation(fields: [tipo_gasto_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -357,6 +365,8 @@ model gastos {
   @@index([tenant_id, status_pagamento, data_vencimento])
   @@index([viagem_id])
   @@index([tenant_id, empresa])
+  @@index([parcela_grupo])
+  @@index([tenant_id, pago_em])
 }
 
 model itens_checklist {

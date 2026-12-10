@@ -13,11 +13,12 @@ const FEATURE_LABELS = {
   fretes_receber: "Fretes a receber",
   pacote_contador: "Pacote para o contador",
   ranking_motoristas: "Ranking de motoristas",
+  contas_pagar: "Contas a pagar",
 };
 
 /**
  * Bloqueia rota se o tenant não tiver a feature (mensagem clara + CTA).
- * @param {{ feature: 'ordem_coleta' | 'notas_estoque' | 'transporte_fiscal' | 'telemetria' | 'fretes_receber' | 'pacote_contador' | 'ranking_motoristas', children: React.ReactNode }} props
+ * @param {{ feature: 'ordem_coleta' | 'notas_estoque' | 'transporte_fiscal' | 'telemetria' | 'fretes_receber' | 'pacote_contador' | 'ranking_motoristas' | 'contas_pagar', children: React.ReactNode }} props
  */
 export function FeatureRoute({ feature, children }) {
   const { user } = useAuth();
@@ -41,6 +42,8 @@ export function FeatureRoute({ feature, children }) {
             ? "A telemetria é um módulo adicional. Peça ao administrador ATrack para liberar na assinatura."
             : feature === "ranking_motoristas"
               ? "O ranking de motoristas faz parte do plano Gestão Total, junto com a telemetria."
+              : feature === "contas_pagar"
+              ? "Contas a pagar faz parte dos planos Gestão Pro e Gestão Total: boletos, parcelas e o que vence nos próximos dias."
               : feature === "fretes_receber"
               ? "Fretes a receber faz parte do plano Gestão Total: acompanhe quanto cada cliente deve e o que já venceu."
               : "Faça upgrade do plano ou peça ao administrador para liberar o módulo na assinatura."

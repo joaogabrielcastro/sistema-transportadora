@@ -59,6 +59,11 @@ export const queryKeys = {
     sugestoes: ["viagens", "sugestoes"] as const,
     aReceber: (params: ListParams) => ["viagens", "a-receber", params] as const,
   },
+  contasPagar: {
+    all: ["contas-pagar"] as const,
+    list: (params: ListParams) => ["contas-pagar", "list", params] as const,
+    fornecedores: ["contas-pagar", "fornecedores"] as const,
+  },
   clientes: {
     all: ["clientes"] as const,
     list: (params: ListParams) => ["clientes", "list", params] as const,

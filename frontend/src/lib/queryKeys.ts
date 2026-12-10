@@ -101,6 +101,8 @@ export const queryKeys = {
       ["telemetry", "efficiency", params] as const,
     driving: (params: ListParams = {}) =>
       ["telemetry", "driving", params] as const,
+    ranking: (params: ListParams = {}) =>
+      ["telemetry", "ranking", params] as const,
     commands: (params: ListParams = {}) =>
       ["telemetry", "commands", params] as const,
   },

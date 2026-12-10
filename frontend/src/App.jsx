@@ -65,6 +65,9 @@ const TelemetriaHistorico = lazy(
 const TelemetriaConducao = lazy(
   () => import("./Pages/telemetria/TelemetriaConducao.jsx"),
 );
+const TelemetriaRanking = lazy(
+  () => import("./Pages/telemetria/TelemetriaRanking.jsx"),
+);
 const TelemetriaGeocercas = lazy(
   () => import("./Pages/telemetria/TelemetriaGeocercas.jsx"),
 );
@@ -266,6 +269,19 @@ function AppRoutes() {
               permission={PERMISSIONS.TELEMETRY_READ}
             >
               <TelemetriaConducao />
+            </GuardedRoute>
+          }
+        />
+        <Route
+          path="/telemetria/ranking"
+          element={
+            <GuardedRoute
+              feature="telemetria"
+              permission={PERMISSIONS.TELEMETRY_READ}
+            >
+              <FeatureRoute feature="ranking_motoristas">
+                <TelemetriaRanking />
+              </FeatureRoute>
             </GuardedRoute>
           }
         />

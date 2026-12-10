@@ -120,6 +120,11 @@ export const drivingReportQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).optional(),
 });
 
+export const driverRankingQuerySchema = z.object({
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+});
+
 export const deviceCommandBodySchema = z.object({
   caminhao_id: z.coerce.number().int().positive(),
   acao: z.enum(["bloquear", "desbloquear"]),

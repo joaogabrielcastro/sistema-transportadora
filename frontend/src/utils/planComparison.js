@@ -186,6 +186,12 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
+        label: "Ranking de motoristas (nota de condução e consumo, com telemetria)",
+        starter: false,
+        fiscal: false,
+        complete: true,
+      },
+      {
         label: "Pacote mensal para o contador (XML de CT-e/MDF-e e gastos)",
         starter: false,
         fiscal: true,

@@ -4,6 +4,7 @@ import {
   createTelemetryDeviceBodySchema,
   efficiencyQuerySchema,
   drivingReportQuerySchema,
+  driverRankingQuerySchema,
   deviceCommandBodySchema,
   deviceCommandQuerySchema,
   geofenceBodySchema,
@@ -45,6 +46,7 @@ import {
 } from "../services/telemetry/telemetryCommands.js";
 import { listSupportedProtocols } from "../services/telemetry/protocols/registry.js";
 import { drivingReport } from "../services/telemetry/telemetryDrivingAdmin.js";
+import { rankingMotoristas } from "../services/telemetry/telemetryDriverRanking.js";
 import { catchAsync } from "../utils/catchAsync.js";
 import { requireTenantId } from "../utils/tenant.js";
 
@@ -213,6 +215,12 @@ export const telemetryAdminController = {
       motoristaId: q.motorista_id,
       limit: q.limit,
     });
+    res.json({ success: true, data });
+  }),
+
+  driverRanking: catchAsync(async (req, res) => {
+    const q = driverRankingQuerySchema.parse(req.query);
+    const data = await rankingMotoristas(requireTenantId(req), q);
     res.json({ success: true, data });
   }),
 

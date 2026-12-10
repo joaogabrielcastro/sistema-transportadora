@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { telemetryAdminController } from "../controllers/telemetryAdminController.js";
+import { requireFeature } from "../middleware/requireFeature.js";
 import { requirePermission } from "../middleware/requirePermission.js";
 import { requireRole } from "../middleware/security.js";
 import { PERMISSIONS } from "../utils/permissions.js";
@@ -125,6 +126,13 @@ router.get(
   "/reports/driving",
   requirePermission(PERMISSIONS.TELEMETRY_READ),
   telemetryAdminController.driving,
+);
+
+router.get(
+  "/reports/driver-ranking",
+  requireFeature("ranking_motoristas"),
+  requirePermission(PERMISSIONS.TELEMETRY_READ),
+  telemetryAdminController.driverRanking,
 );
 
 // Bloqueio/desbloqueio do motor: ação de segurança, só administradores pedem.

@@ -191,6 +191,8 @@ mudaram o nome, o limite do Gestão e os preços do Gestão Pro e do Gestão Tot
 2. No Coolify, troque `STRIPE_PRICE_FISCAL` e `STRIPE_PRICE_COMPLETE` pelos IDs novos e adicione `STRIPE_PRICE_ADICIONAL_FISCAL`.
 3. Clientes do Gestão criados antes de 11/12/2026 continuam com o limite de 8 caminhões.
 4. Ao subir do Gestão para o Gestão Pro ou Gestão Total, o adicional fiscal é cancelado automaticamente.
+5. CNPJs emissores ativos: 1 no Gestão (com adicional) e no Gestão Pro, até 5 no Gestão Total; isentos sem limite.
+   Cada CNPJ custa R$ 49,80/mês na Brasil NFe. Quem já tinha mais CNPJs ativos continua emitindo, mas não ativa outro.
 
 ## Ordem recomendada de deploy
 

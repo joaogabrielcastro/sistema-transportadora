@@ -65,6 +65,7 @@ test("getQuotaUsage soma usuários ativos + convites pendentes", async () => {
     caminhoes: { count: async () => 12 },
     users: { count: async () => 2 },
     auth_tokens: { count: async () => 1 },
+    fiscal_empresas: { count: async () => 1 },
   };
   const usage = await getQuotaUsage(prisma, {
     id: 7,
@@ -78,6 +79,7 @@ test("getQuotaUsage soma usuários ativos + convites pendentes", async () => {
   assert.equal(usage.users.pendingInvites, 1);
   assert.equal(usage.users.used, 3);
   assert.equal(usage.users.limit, 2);
+  assert.deepEqual(usage.fiscalCnpj, { used: 1, limit: 1 });
 });
 
 test("quotasForTenant: empresa antiga no Gestão mantém 8 veículos", () => {
@@ -99,4 +101,20 @@ test("quotasForTenant: empresa antiga no Gestão mantém 8 veículos", () => {
     criado_em: new Date("2026-11-01T12:00:00Z"),
   });
   assert.equal(pro.maxVehicles, 40);
+});
+
+test("limite de CNPJs: 1 no Gestão e Gestão Pro, 5 no Gestão Total, sem limite para isentos", () => {
+    assert.equal(quotasForTenant({ plan: "starter" }).maxFiscalCnpj, 1);
+    assert.equal(quotasForTenant({ plan: "fiscal" }).maxFiscalCnpj, 1);
+    assert.equal(quotasForTenant({ plan: "complete" }).maxFiscalCnpj, 5);
+    assert.equal(quotasForTenant({ billing_exempt: true }).maxFiscalCnpj, null);
+});
+
+test("limite de CNPJs: mensagem indica o Gestão Total ou o suporte", () => {
+    const pro = planQuotaError({ resource: "fiscal_cnpj", used: 1, limit: 1, plan: "fiscal" });
+    assert.equal(pro.statusCode, 403);
+    assert.match(pro.message, /Gestão Pro atingido \(1\/1 CNPJ emissor\)/);
+    assert.match(pro.message, /Gestão Total/);
+    const total = planQuotaError({ resource: "fiscal_cnpj", used: 5, limit: 5, plan: "complete" });
+    assert.match(total.message, /suporte/);
 });

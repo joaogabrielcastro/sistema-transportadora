@@ -126,6 +126,12 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
+        label: "CNPJs emitindo",
+        starter: "1",
+        fiscal: "1",
+        complete: "Até 5",
+      },
+      {
         label: "Emissão de CT-e",
         starter: "+ R$ 149/mês",
         fiscal: true,

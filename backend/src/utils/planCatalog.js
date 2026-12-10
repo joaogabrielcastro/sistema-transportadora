@@ -66,6 +66,7 @@ export const PLAN_CATALOG = Object.freeze([
       "Tudo do Gestão Pro",
       "Suporte prioritário por WhatsApp",
       "Treinamento da equipe",
+      "Emissão com até 5 CNPJs (várias empresas)",
       "Telemetria com adesão pela metade (R$ 250 por caminhão)",
     ],
     modules: ["notas_estoque", "transporte_fiscal"],

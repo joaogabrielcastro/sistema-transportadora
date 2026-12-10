@@ -12,7 +12,8 @@ import {
   PRODUCT_TAGLINE,
   PUBLIC_REGISTER_ENABLED,
 } from "../brand.js";
-import { BILLING_TRIAL_DAYS, resolvePlanCards } from "../utils/billing.js";
+import { BILLING_TRIAL_DAYS, formatPlanPrice, resolvePlanCards } from "../utils/billing.js";
+import { FISCAL_ADDON, TELEMETRY_COMODATO } from "../commercial.js";
 import { registerHref } from "../utils/planLid.js";
 import { trackFunnel } from "../utils/funnel.js";
 import { usePublicPlansQuery } from "../hooks/queries/usePublicPlansQuery.js";
@@ -109,9 +110,9 @@ const MODULE_GROUPS = [
     title: "Operação",
     plan: "Todos os planos",
     items: [
-      "Viagens com km, despesas na estrada e custo por km",
+      "Viagens com cliente, carga, valor do frete e lucro",
+      "Despesas lançadas na estrada e custo por km",
       "Manutenção, checklist e gastos por veículo",
-      "Pendências do dia no painel (CNH, documentos, manutenção)",
       "Relatórios de custo com exportação em PDF e Excel",
     ],
   },
@@ -127,7 +128,7 @@ const MODULE_GROUPS = [
   },
   {
     title: "Telemetria",
-    plan: "Módulo adicional",
+    plan: "Adicional, com rastreador emprestado",
     items: [
       "Mapa em tempo real, trajetos, paradas e geocercas",
       "Condução: frenagens, acelerações, curvas e excessos",
@@ -157,6 +158,43 @@ const MODULE_GROUPS = [
   },
 ];
 
+const PLAN_EXTRAS = [
+  {
+    tag: "Adicional do Gestão",
+    title: "Emissão fiscal",
+    price: `+ ${formatPlanPrice(FISCAL_ADDON.mensalBrl)}/mês`,
+    text: "CT-e, MDF-e, contrato de frete com CIOT e averbação para quem tem até 5 caminhões. Já incluso no Gestão Pro e no Gestão Total.",
+  },
+  {
+    tag: "Qualquer plano",
+    title: "Telemetria com rastreador",
+    price: `${formatPlanPrice(TELEMETRY_COMODATO.mensalPorCaminhaoBrl)}/mês por caminhão`,
+    text: `Rastreador emprestado, adesão de ${formatPlanPrice(TELEMETRY_COMODATO.adesaoPorCaminhaoBrl)} por caminhão (${formatPlanPrice(TELEMETRY_COMODATO.adesaoGestaoTotalBrl)} no Gestão Total) e contrato de ${TELEMETRY_COMODATO.fidelidadeMeses} meses.`,
+  },
+  {
+    tag: "Gestão Pro e Gestão Total",
+    title: "Atendimento para começar bem",
+    price: "Incluso",
+    text: "Importamos sua planilha de veículos e gastos e damos suporte por WhatsApp. No Gestão Total, suporte prioritário e treinamento da equipe.",
+  },
+];
+
+/** Adicionais e serviços, logo abaixo dos cartões de plano. */
+function PlanExtras() {
+  return (
+    <div className="mt-8 grid gap-4 md:grid-cols-3" aria-label="Adicionais dos planos">
+      {PLAN_EXTRAS.map((x) => (
+        <div key={x.title} className="flex flex-col rounded-2xl border border-border bg-slate-50 p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-secondary">{x.tag}</p>
+          <h3 className="mt-2 text-base font-bold text-primary-dark">{x.title}</h3>
+          <p className="mt-1 text-sm font-semibold tabular-nums text-text-primary">{x.price}</p>
+          <p className="mt-2 text-sm leading-6 text-text-secondary">{x.text}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function faqs(trialDays) {
   return [
     {
@@ -180,8 +218,16 @@ function faqs(trialDays) {
       a: "Gestão (R$ 249): até 5 caminhões e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios; CT-e e MDF-e com o adicional fiscal de R$ 149/mês. Gestão Pro (R$ 749, até 40 caminhões e 8 usuários) inclui CT-e, MDF-e, contrato de frete com CIOT, averbação, NF-e e estoque, com importação da sua planilha e suporte por WhatsApp. Gestão Total (R$ 1.490, até 100 caminhões e 20 usuários) soma suporte prioritário, treinamento e telemetria com adesão pela metade. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
     },
     {
+      q: "Tenho poucos caminhões e preciso emitir CT-e. Qual plano?",
+      a: "O Gestão com o adicional fiscal: R$ 249 + R$ 149 por mês, para até 5 caminhões. Inclui CT-e, MDF-e, contrato de frete com CIOT e averbação. Com 6 caminhões ou mais, o Gestão Pro já traz a emissão inclusa.",
+    },
+    {
+      q: "O que acontece quando a frota passa do limite do plano?",
+      a: "O sistema avisa ao chegar no limite e você sobe de plano na tela de Assinatura, sem perder nada. Se você tinha o adicional fiscal, ele é cancelado na troca, porque o Gestão Pro e o Gestão Total já incluem a emissão.",
+    },
+    {
       q: "A telemetria está inclusa no plano?",
-      a: "Não. A telemetria é contratada à parte, junto com qualquer plano. O rastreador é emprestado: R$ 500 de adesão e R$ 150 por mês por caminhão, com contrato mínimo de 12 meses. Se cancelar, o rastreador é devolvido.",
+      a: "Não. A telemetria é contratada à parte, junto com qualquer plano. O rastreador é emprestado: R$ 500 de adesão e R$ 150 por mês por caminhão, com contrato mínimo de 12 meses. No Gestão Total, a adesão cai para R$ 250. Se cancelar, o rastreador é devolvido.",
     },
     {
       q: "Como funciona a contratação?",
@@ -551,9 +597,10 @@ export default function Landing() {
                 Escolha o ritmo da sua operação.
               </h2>
               <p className="mt-4 text-base leading-7 text-text-secondary">
-                Gestão organiza a frota. Gestão Pro e Gestão Total sobem capacidade e
-                abrem NF-e, estoque e emissão. Telemetria fica como add-on.
-                Comece pelo essencial e evolua quando precisar.
+                Gestão para frotas de até 5 caminhões, com emissão fiscal como
+                adicional. Gestão Pro e Gestão Total já incluem CT-e, MDF-e, CIOT,
+                NF-e e estoque, com atendimento mais próximo. Comece pelo
+                essencial e evolua quando precisar.
               </p>
             </div>
             <Link
@@ -580,6 +627,7 @@ export default function Landing() {
               trialDays={trialDays}
             />
           </div>
+          <PlanExtras />
           <div className="mt-12">
             <PlanComparison />
           </div>

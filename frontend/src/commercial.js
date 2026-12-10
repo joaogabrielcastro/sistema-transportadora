@@ -33,6 +33,8 @@ export const SALES_CONTACT_ENABLED = Boolean(SALES_CONTACT_URL);
 export const TELEMETRY_COMODATO = Object.freeze({
   mensalPorCaminhaoBrl: 150,
   adesaoPorCaminhaoBrl: 500,
+  /** Gestão Total paga metade da adesão. */
+  adesaoGestaoTotalBrl: 250,
   fidelidadeMeses: 12,
   maxCaminhoes: 50,
 });
@@ -42,4 +44,8 @@ export const TELEMETRY_TERMS = Object.freeze([
   "Rastreador emprestado: continua sendo nosso",
   `Contrato mínimo de ${TELEMETRY_COMODATO.fidelidadeMeses} meses`,
   "Se cancelar, o rastreador é devolvido",
+  `No Gestão Total, adesão de R$ ${TELEMETRY_COMODATO.adesaoGestaoTotalBrl} por caminhão`,
 ]);
+
+/** Adicional fiscal do plano Gestão (espelha backend/src/utils/telemetryOffer.js). */
+export const FISCAL_ADDON = Object.freeze({ mensalBrl: 149 });

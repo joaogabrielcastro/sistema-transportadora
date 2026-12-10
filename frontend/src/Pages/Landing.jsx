@@ -115,6 +115,7 @@ const MODULE_GROUPS = [
       "Fretes a receber por cliente, com vencidos (Gestão Total)",
       "Manutenção, checklist e gastos por veículo",
       "Relatórios de custo com exportação em PDF e Excel",
+      "Pacote mensal para o contador (Gestão Pro e Gestão Total)",
     ],
   },
   {

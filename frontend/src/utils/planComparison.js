@@ -186,6 +186,12 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
+        label: "Pacote mensal para o contador (XML de CT-e/MDF-e e gastos)",
+        starter: false,
+        fiscal: true,
+        complete: true,
+      },
+      {
         label: "Exportação PDF / planilha",
         starter: true,
         fiscal: true,

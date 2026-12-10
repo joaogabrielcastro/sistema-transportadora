@@ -23,6 +23,7 @@ import {
   StatCard,
 } from "../components/ui";
 import PageLayout from "../components/layout/PageLayout.jsx";
+import PacoteContador from "../components/reports/PacoteContador.jsx";
 import { exportToPDF, exportToExcel } from "../utils/exportUtils";
 import { formatCurrency, formatNumber, formatDate } from "../utils/formatters";
 import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
@@ -319,6 +320,8 @@ const Relatorios = () => {
         title="Relatórios gerenciais"
         subtitle="Custo total e custo por quilômetro da frota no período, com exportação em PDF e Excel."
       />
+
+        <PacoteContador />
 
         <Card>
           <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Períodos rápidos">

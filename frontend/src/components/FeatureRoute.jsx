@@ -11,11 +11,12 @@ const FEATURE_LABELS = {
   transporte_fiscal: "Emissão de CT-e / MDF-e / contrato de frete",
   telemetria: "Telemetria e rastreamento",
   fretes_receber: "Fretes a receber",
+  pacote_contador: "Pacote para o contador",
 };
 
 /**
  * Bloqueia rota se o tenant não tiver a feature (mensagem clara + CTA).
- * @param {{ feature: 'ordem_coleta' | 'notas_estoque' | 'transporte_fiscal' | 'telemetria' | 'fretes_receber', children: React.ReactNode }} props
+ * @param {{ feature: 'ordem_coleta' | 'notas_estoque' | 'transporte_fiscal' | 'telemetria' | 'fretes_receber' | 'pacote_contador', children: React.ReactNode }} props
  */
 export function FeatureRoute({ feature, children }) {
   const { user } = useAuth();

@@ -1,6 +1,10 @@
 # Stack local completo:
 #   docker compose up --build
 #
+# Empresa de demonstração (gestor@horizonte.local / Senha12345):
+#   docker compose exec backend node scripts/seed-demo.mjs
+# Guia: docs/AMBIENTE-LOCAL-DOCKER.md
+#
 # Front:  http://localhost:8080
 # API:    http://localhost:3020
 # Postgres (host): localhost:5434

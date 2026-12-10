@@ -73,7 +73,7 @@ export const PLAN_CARDS = [
     highlights: [
       "Até 40 caminhões e 8 usuários",
       "Tudo do Gestão",
-      "CT-e, MDF-e, contrato de frete e averbação",
+      "CT-e, MDF-e, contrato de frete com CIOT e averbação",
       "NF-e e estoque de peças",
       "Importamos sua planilha de veículos e gastos",
       "Suporte por WhatsApp",

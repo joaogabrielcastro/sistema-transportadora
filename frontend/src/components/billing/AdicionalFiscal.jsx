@@ -44,7 +44,7 @@ export default function AdicionalFiscal({ addon, isAdmin, onPortal, portalLoadin
             Emissão fiscal
           </h2>
           <p className="mt-1 max-w-xl text-sm text-text-secondary">
-            CT-e, MDF-e, contrato de frete e averbação de seguro, sem trocar de plano.
+            CT-e, MDF-e, contrato de frete com CIOT e averbação de seguro, sem trocar de plano.
           </p>
         </div>
         <div className="text-right">

@@ -144,7 +144,7 @@ export const PLAN_COMPARE_SECTIONS = [
         complete: true,
       },
       {
-        label: "Contrato de frete",
+        label: "Contrato de frete e CIOT",
         starter: "+ R$ 149/mês",
         fiscal: true,
         complete: true,

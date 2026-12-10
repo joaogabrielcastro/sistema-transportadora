@@ -600,12 +600,25 @@ model fiscal_veiculo_dados {
 }
 
 model fiscal_clientes {
-  id           Int      @id @default(autoincrement())
-  tenant_id    Int
-  razao_social String   @db.VarChar(255)
-  /// CNPJ/CPF do tomador — normalizado (só dígitos) antes de salvar
-  cnpj_cpf     String   @db.VarChar(14)
-  criado_em    DateTime @default(now()) @db.Timestamptz(6)
+  id                   Int       @id @default(autoincrement())
+  tenant_id            Int
+  razao_social         String    @db.VarChar(255)
+  /// CNPJ/CPF do tomador — normalizado (só dígitos) antes de salvar.
+  /// Opcional para cliente usado só em viagens; o CT-e exige.
+  cnpj_cpf             String?   @db.VarChar(14)
+  nome_fantasia        String?   @db.VarChar(160)
+  telefone             String?   @db.VarChar(30)
+  email                String?   @db.VarChar(160)
+  cidade               String?   @db.VarChar(120)
+  uf                   String?   @db.VarChar(2)
+  endereco             String?   @db.VarChar(255)
+  /// Prazo padrão para pagar o frete (dias). Sugere o vencimento na viagem.
+  prazo_pagamento_dias Int?
+  observacoes          String?
+  ativo                Boolean   @default(true)
+  criado_em            DateTime  @default(now()) @db.Timestamptz(6)
+  atualizado_em        DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  viagens              viagens[]
 
   @@unique([tenant_id, cnpj_cpf])
   @@index([tenant_id])
@@ -1508,6 +1521,8 @@ model viagens {
   destino                  String             @db.VarChar(160)
   /// Quem contratou o frete (texto livre; sugestões vêm das viagens anteriores).
   cliente_nome             String?            @db.VarChar(160)
+  /// Cliente cadastrado (fiscal_clientes). cliente_nome guarda o nome usado na viagem.
+  cliente_id               Int?
   /// O que o caminhão leva (ex.: "Soja a granel").
   carga_descricao          String?            @db.VarChar(160)
   carga_peso_kg            Decimal?           @db.Decimal(12, 2)
@@ -1535,6 +1550,7 @@ model viagens {
   tenants                  tenants            @relation(fields: [tenant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   caminhoes                caminhoes          @relation(fields: [caminhao_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
   motoristas               motoristas?        @relation(fields: [motorista_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  fiscal_clientes          fiscal_clientes?   @relation(fields: [cliente_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
   criado_por_user          users?             @relation("ViagemCriadaPor", fields: [criado_por], references: [id], onDelete: SetNull, onUpdate: NoAction)
   iniciado_por_user        users?             @relation("ViagemIniciadaPor", fields: [iniciado_por], references: [id], onDelete: SetNull, onUpdate: NoAction)
   encerrado_por_user       users?             @relation("ViagemEncerradaPor", fields: [encerrado_por], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -1545,6 +1561,7 @@ model viagens {
   @@unique([tenant_id, numero])
   @@index([tenant_id, status])
   @@index([tenant_id, cliente_nome])
+  @@index([cliente_id])
   @@index([tenant_id, frete_recebido_em])
   @@index([tenant_id, saida_em])
   @@index([caminhao_id, saida_em])

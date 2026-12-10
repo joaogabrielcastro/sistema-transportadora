@@ -243,7 +243,13 @@ export default function ViagemDetail() {
               </Campo>
               <Campo label="Motorista">{v.motorista?.nome}</Campo>
               <Campo label="Origem → destino">{v.origem} → {v.destino}</Campo>
-              <Campo label="Cliente">{v.cliente_nome}</Campo>
+              <Campo label="Cliente">
+                {v.cliente_id && v.cliente_nome && can(PERMISSIONS.CLIENTES_READ) ? (
+                  <Link to={`/clientes/${v.cliente_id}`} className="text-secondary hover:underline">{v.cliente_nome}</Link>
+                ) : (
+                  v.cliente_nome
+                )}
+              </Campo>
               <Campo label="O que está carregando">{v.carga_descricao}</Campo>
               <Campo label="Peso da carga">{v.carga_peso_kg != null ? fmtPeso(v.carga_peso_kg) : null}</Campo>
               <Campo label="Saída">{fmtDataHora(v.saida_em)}</Campo>

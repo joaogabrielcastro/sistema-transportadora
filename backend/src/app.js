@@ -31,6 +31,7 @@ import notasFiscaisRoutes from "./routes/notasFiscaisRoutes.js";
 import billingRoutes from "./routes/billingRoutes.js";
 import motoristasRoutes from "./routes/motoristasRoutes.js";
 import viagensRoutes from "./routes/viagensRoutes.js";
+import clientesRoutes from "./routes/clientesRoutes.js";
 import tenantRoutes from "./routes/tenantRoutes.js";
 import opsRoutes from "./routes/opsRoutes.js";
 import fiscalRoutes from "./routes/fiscalRoutes.js";
@@ -176,6 +177,7 @@ apiRouter.use("/registros", registrosRoutes);
 apiRouter.use("/users", usersRoutes);
 apiRouter.use("/motoristas", motoristasRoutes);
 apiRouter.use("/viagens", viagensRoutes);
+apiRouter.use("/clientes", clientesRoutes);
 apiRouter.use("/ops", opsRoutes);
 apiRouter.use("/notas-fiscais", notasFiscaisRoutes);
 apiRouter.use(

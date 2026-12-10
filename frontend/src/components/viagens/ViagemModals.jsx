@@ -74,6 +74,20 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false }
   const sugestoes = useViagemSugestoesQuery(enabled);
   const clientes = sugestoes.data?.clientes || [];
   const cargas = sugestoes.data?.cargas || [];
+  const cadastro = sugestoes.data?.clientes_cadastro || [];
+  const nomeCliente = String(form.cliente_nome ?? "").trim();
+  const clienteCadastrado = nomeCliente
+    ? cadastro.find((c) => c.nome.trim().toLowerCase() === nomeCliente.toLowerCase())
+    : null;
+  // Prazo do cliente: sugere o vencimento a partir da saída.
+  let vencimentoSugerido = null;
+  if (clienteCadastrado?.prazo_pagamento_dias != null && form.saida_em) {
+    const d = new Date(form.saida_em);
+    if (!Number.isNaN(d.getTime())) {
+      d.setDate(d.getDate() + Number(clienteCadastrado.prazo_pagamento_dias));
+      vencimentoSugerido = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+  }
   return (
     <fieldset className="rounded-xl border border-border p-4">
       <legend className="px-1 text-sm font-semibold text-text-primary">Carga e frete</legend>
@@ -87,6 +101,11 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false }
           list="viagem-clientes"
           autoComplete="off"
           maxLength={160}
+          helperText={
+            nomeCliente && sugestoes.isSuccess && !clienteCadastrado
+              ? "Cliente novo: será cadastrado em Clientes."
+              : undefined
+          }
         />
         <FormField
           label="O que está carregando (opcional)"
@@ -129,6 +148,18 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false }
             onChange={set("frete_vencimento")}
             helperText="Quando o cliente deve pagar. Aparece em Fretes a receber."
           />
+        ) : null}
+        {financeiro && vencimento && vencimentoSugerido && vencimentoSugerido !== form.frete_vencimento ? (
+          <p className="text-xs text-text-secondary sm:col-span-2">
+            Prazo de {clienteCadastrado.nome}: {clienteCadastrado.prazo_pagamento_dias} dias.{" "}
+            <button
+              type="button"
+              className="font-semibold text-secondary hover:underline"
+              onClick={() => set("frete_vencimento")({ target: { value: vencimentoSugerido } })}
+            >
+              Usar vencimento {vencimentoSugerido.split("-").reverse().join("/")}
+            </button>
+          </p>
         ) : null}
       </div>
       <datalist id="viagem-clientes">

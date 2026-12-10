@@ -41,6 +41,7 @@ export const NAV_SECTIONS = [
     label: "Operação",
     items: [
       { path: "/viagens", label: "Viagens", icon: "route", permission: PERMISSIONS.VIAGENS_READ, keywords: "viagem operacao saida destino despesas motorista frete" },
+      { path: "/clientes", label: "Clientes", icon: "users", permission: PERMISSIONS.CLIENTES_READ, keywords: "cliente tomador embarcador contratante cnpj cadastro" },
       { path: "/fretes-a-receber", label: "Fretes a receber", icon: "money", feature: "fretes_receber", permission: PERMISSIONS.VIAGENS_FINANCEIRO, keywords: "contas a receber cliente vencido pagamento cobranca financeiro" },
       { path: "/manutencao-gastos", label: "Manutenção e gastos", icon: "wrench", permission: PERMISSIONS.GASTOS_READ, keywords: "despesas combustivel abastecimento multas pedagio checklist" },
       { path: "/relatorios", label: "Relatórios", icon: "chart", permission: PERMISSIONS.REPORTS_READ, keywords: "custo por km indicadores exportar" },
@@ -157,6 +158,8 @@ const PAGE_TITLES = [
   ["/pneus/atribuir", "Instalar pneus", "Frota"],
   ["/pneu/editar/", "Editar pneu", "Frota"],
   ["/pneus", "Pneus em uso", "Frota"],
+  ["/clientes/", "Cliente", "Operação"],
+  ["/clientes", "Clientes", "Operação"],
   ["/viagens/", "Viagem", "Operação"],
   ["/viagens", "Viagens", "Operação"],
   ["/manutencao-gastos", "Manutenção e gastos", "Operação"],

@@ -59,6 +59,11 @@ export const queryKeys = {
     sugestoes: ["viagens", "sugestoes"] as const,
     aReceber: (params: ListParams) => ["viagens", "a-receber", params] as const,
   },
+  clientes: {
+    all: ["clientes"] as const,
+    list: (params: ListParams) => ["clientes", "list", params] as const,
+    detail: (id: number | string) => ["clientes", "detail", String(id)] as const,
+  },
   motoristas: {
     list: (params: ListParams) => ["motoristas", "list", params] as const,
   },

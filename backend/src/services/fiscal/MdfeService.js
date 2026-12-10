@@ -804,7 +804,7 @@ async function prepararEmissaoMdfe(tenantId, mdfeRow) {
         select: { id: true, cnpj_cpf: true, razao_social: true },
       })
     : [];
-  const contratantes = clientes.map((c) => ({
+  const contratantes = clientes.filter((c) => c.cnpj_cpf).map((c) => ({
     cpfCnpj: String(c.cnpj_cpf).replace(/\D/g, ""),
     nome: c.razao_social,
   }));

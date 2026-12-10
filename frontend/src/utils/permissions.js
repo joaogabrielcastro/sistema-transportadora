@@ -45,6 +45,9 @@ export const PERMISSIONS = Object.freeze({
   VIAGENS_DESPESAS_DELETE: "viagens.despesas.delete",
   VIAGENS_FINANCEIRO: "viagens.financeiro",
   VIAGENS_REPORTS: "viagens.reports",
+  // Cadastro de clientes (quem contrata o frete).
+  CLIENTES_READ: "clientes.read",
+  CLIENTES_WRITE: "clientes.write",
 });
 
 /**
@@ -72,6 +75,14 @@ export const PERMISSION_GROUPS = Object.freeze([
       { key: "viagens.despesas.create", label: "Registrar despesas" },
       { key: "viagens.despesas.edit", label: "Editar despesas" },
       { key: "viagens.despesas.delete", label: "Excluir despesas" },
+    ],
+  },
+  {
+    id: "clientes",
+    label: "Clientes",
+    items: [
+      { key: "clientes.read", label: "Visualizar clientes" },
+      { key: "clientes.write", label: "Cadastrar e editar clientes" },
     ],
   },
   {

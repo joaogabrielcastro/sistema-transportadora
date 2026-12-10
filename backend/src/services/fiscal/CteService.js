@@ -715,6 +715,11 @@ async function prepararEmissaoCte(tenantId, cte) {
     }
   }
 
+  if (!cliente.cnpj_cpf) {
+    throw badRequest(
+      "O cliente não tem CNPJ/CPF cadastrado. Complete o cadastro em Operação → Clientes antes de emitir o CT-e.",
+    );
+  }
   if (dto.tomador.cpf_cnpj !== cliente.cnpj_cpf) {
     throw badRequest(
       "O CNPJ/CPF do tomador não corresponde ao cliente vinculado (cliente_id).",

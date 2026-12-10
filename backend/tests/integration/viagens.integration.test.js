@@ -314,7 +314,11 @@ test("viagens: carga, frete, lucro, relatório por cliente e exclusão", { skip 
     const porCliente = await request(app).get("/api/viagens").query({ cliente: "cooperativa" }).set(H);
     assert.equal(porCliente.body.data.items.length, 1);
     const sug = await request(app).get("/api/viagens/sugestoes").set(H);
-    assert.deepEqual(sug.body.data, { clientes: ["Cooperativa Agro"], cargas: ["Soja a granel"] });
+    assert.deepEqual(sug.body.data.clientes, ["Cooperativa Agro"]);
+    assert.deepEqual(sug.body.data.cargas, ["Soja a granel"]);
+    // O nome digitado na viagem virou cadastro de cliente.
+    assert.equal(sug.body.data.clientes_cadastro.length, 1);
+    assert.equal(sug.body.data.clientes_cadastro[0].nome, "Cooperativa Agro");
 
     // Painel e relatório somam frete e lucro.
     const resumo = await request(app).get("/api/viagens/resumo").set(H);

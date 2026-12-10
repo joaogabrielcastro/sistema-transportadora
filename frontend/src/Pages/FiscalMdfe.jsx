@@ -454,6 +454,7 @@ export default function FiscalMdfe() {
           onSimular={handleSimular}
           initialPayload={draftPayload}
           empresaFiscal={empresaFiscal}
+          empresasFiscais={empresasQuery.data}
         />
       )}
 

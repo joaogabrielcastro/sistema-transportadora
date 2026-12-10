@@ -605,6 +605,7 @@ async function resolveCtesVinculados(tenantId, cteIds, { mdfeId } = {}) {
       valor_carga: true,
       cliente_id: true,
       payload_json: true,
+      fiscal_empresa_id: true,
     },
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -759,10 +760,25 @@ async function prepararEmissaoMdfe(tenantId, mdfeRow) {
   const ctesVinculados = await resolveCtesVinculados(tenantId, dto.cte_ids, {
     mdfeId: mdfeRow.id,
   });
+  // Sem escolha explícita, o MDF-e sai do CNPJ que emitiu os CT-e vinculados.
+  const empresasDosCtes = [
+    ...new Set(
+      (ctesVinculados.ctes ?? [])
+        .map((c) => c.fiscal_empresa_id)
+        .filter((v) => v != null),
+    ),
+  ];
   const { empresa, token } = await resolveEmpresaCteMdfe(
     tenantId,
-    dto.fiscal_empresa_id ?? mdfeRow.fiscal_empresa_id,
+    dto.fiscal_empresa_id ??
+      mdfeRow.fiscal_empresa_id ??
+      (empresasDosCtes.length === 1 ? empresasDosCtes[0] : undefined),
   );
+  if (empresasDosCtes.some((id) => Number(id) !== Number(empresa.id))) {
+    throw badRequest(
+      "Os CT-e vinculados foram emitidos por outro CNPJ. O MDF-e precisa sair do mesmo CNPJ emissor dos CT-e.",
+    );
+  }
   const ciotRef = await resolverCiotParaDocumento(tenantId, {
     contratoFreteId: dto.contrato_frete_id ?? mdfeRow.contrato_frete_id,
     ciotNumeroInformado: dto.inf_antt?.ciot,

@@ -96,6 +96,13 @@ Legado ainda aceito: `FISCAL_AMBIENTE=producao` e `FISCAL_CTE_MDFE_URL`.
 
 Cada tenant tem as próprias empresas. Emissão usa só os dados do tenant autenticado.
 
+**Mais de um CNPJ:** cada CNPJ tem o próprio Token e certificado. Com mais de um
+ativo, CT-e e MDF-e mostram o campo **CNPJ emissor** (obrigatório); o contrato de
+frete já tem o campo *Empresa fiscal (certificado)*. Complemento e substituto saem
+do CNPJ do CT-e original, e o MDF-e precisa sair do mesmo CNPJ dos CT-e vinculados.
+Empresa desativada não emite. Limite por plano: 1 ativo no Gestão e Gestão Pro,
+até 5 no Gestão Total.
+
 ## 2. Configurar o certificado A1
 
 1. Tenha o `.pfx` / `.p12` e a senha.

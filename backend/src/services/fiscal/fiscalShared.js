@@ -247,6 +247,11 @@ export async function resolveEmpresaCteMdfe(tenantId, fiscalEmpresaId) {
       tenantId,
       "Empresa fiscal",
     );
+    if (empresa.ativo === false) {
+      throw badRequest(
+        `A empresa fiscal ${empresa.razao_social || empresa.cnpj} está desativada — ative-a em Fiscal → Empresa fiscal ou escolha outro CNPJ emissor.`,
+      );
+    }
   } else {
     const ativas = await prisma.fiscal_empresas.findMany({
       where: { tenant_id: Number(tenantId), ativo: true },
@@ -258,7 +263,7 @@ export async function resolveEmpresaCteMdfe(tenantId, fiscalEmpresaId) {
     }
     if (ativas.length > 1) {
       throw badRequest(
-        "Mais de uma empresa fiscal ativa — informe fiscal_empresa_id para escolher o CNPJ emissor.",
+        "Há mais de um CNPJ emissor ativo — escolha no campo \"CNPJ emissor\" qual empresa emite este documento.",
       );
     }
     [empresa] = ativas;

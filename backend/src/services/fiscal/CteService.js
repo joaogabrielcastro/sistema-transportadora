@@ -703,6 +703,16 @@ async function prepararEmissaoCte(tenantId, cte) {
     }
     chaveReferenciada = original.chave_acesso;
     cteReferenciadoId = original.id;
+    // Complemento e substituto saem do mesmo CNPJ do CT-e original.
+    if (original.fiscal_empresa_id != null) {
+      const escolhida = dto.fiscal_empresa_id ?? cte.fiscal_empresa_id;
+      if (escolhida != null && Number(escolhida) !== Number(original.fiscal_empresa_id)) {
+        throw badRequest(
+          "Complemento e substituto precisam ser emitidos pelo mesmo CNPJ do CT-e original.",
+        );
+      }
+      dto.fiscal_empresa_id = original.fiscal_empresa_id;
+    }
   }
 
   if (dto.tomador.cpf_cnpj !== cliente.cnpj_cpf) {

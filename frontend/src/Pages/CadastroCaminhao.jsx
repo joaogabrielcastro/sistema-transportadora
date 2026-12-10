@@ -18,6 +18,7 @@ import {
   maskPersonNameInput,
 } from "../utils/inputMasks.js";
 import { apiFetch } from "../lib/apiClient.js";
+import Icon from "../components/ui/Icon.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { isVehicleQuotaReached } from "../utils/billing.js";
 import PlanQuotaBanner from "../components/PlanQuotaBanner.jsx";
@@ -49,6 +50,7 @@ const CadastroCaminhao = () => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [maisDetalhes, setMaisDetalhes] = useState(false);
 
   const isCarreta = form.tipo_veiculo === "carreta";
   const podeVincularCarreta =
@@ -111,23 +113,11 @@ const CadastroCaminhao = () => {
       }
     }
 
-    if (!isCarreta) {
-      const hasId = Boolean(form.motorista_id);
-      const hasName = form.motorista.trim().length >= 3;
-      if (!hasId && !hasName) {
-        newErrors.motorista_id =
-          motoristas.length > 0
-            ? "Selecione um motorista cadastrado"
-            : "Cadastre um motorista ou informe o nome (mín. 3 caracteres)";
-        if (
-          !motoristas.length &&
-          form.motorista.trim() &&
-          form.motorista.trim().length < 3
-        ) {
-          newErrors.motorista = "Mínimo 3 caracteres";
-        }
-      }
+    // Motorista é opcional; se digitar o nome, pede ao menos 3 letras.
+    if (!isCarreta && !form.motorista_id && form.motorista.trim() && form.motorista.trim().length < 3) {
+      newErrors.motorista = "Mínimo 3 caracteres";
     }
+    if (newErrors.numero_cavalo) setMaisDetalhes(true);
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -260,167 +250,8 @@ const CadastroCaminhao = () => {
               mask="placa"
               error={errors.placa || fieldErrors.placa}
             />
-
-            {!isCarreta && (
-              <FormField
-                label="Número do Cavalo"
-                name="numero_cavalo"
-                type="number"
-                value={form.numero_cavalo}
-                onChange={(e) =>
-                  handleInputChange("numero_cavalo", e.target.value)
-                }
-                placeholder="Opcional"
-                min={0}
-                max={FIELD_LIMITS.NUMERO_CAVALO_MAX}
-                error={errors.numero_cavalo || fieldErrors.numero_cavalo}
-                useGrouping={false}
-              />
-            )}
-          </div>
-
-          {!isCarreta && (
-            <div className="space-y-3">
-              <div>
-                <p className="section-label">Operação</p>
-                <h2 className="text-base font-semibold text-text-primary">Motorista responsável</h2>
-              </div>
-              <SearchableSelect
-                label="Motorista"
-                name="motorista_id"
-                value={form.motorista_id}
-                onChange={(id) => {
-                  const selected = motoristas.find(
-                    (m) => String(m.id) === String(id),
-                  );
-                  setForm((prev) => ({
-                    ...prev,
-                    motorista_id: id,
-                    motorista: selected?.nome || "",
-                  }));
-                  if (errors.motorista_id) {
-                    setErrors((prev) => ({ ...prev, motorista_id: "" }));
-                  }
-                }}
-                options={motoristaOptions}
-                required={motoristas.length > 0}
-                allowEmpty
-                emptyLabel="Nenhum motorista"
-                placeholder="Buscar motorista cadastrado..."
-                error={errors.motorista_id || fieldErrors.motorista_id}
-                helperText="Preferencial: vincule um cadastro da tela Motoristas."
-              />
-              <p className="text-sm text-text-secondary -mt-2">
-                Gerencie cadastros em{" "}
-                <Link to="/motoristas" className="text-secondary underline">
-                  Motoristas
-                </Link>
-                .
-              </p>
-              {motoristas.length === 0 && (
-                <FormField
-                  label="Nome do motorista (texto)"
-                  name="motorista"
-                  value={form.motorista}
-                  onChange={(e) =>
-                    handleInputChange("motorista", e.target.value)
-                  }
-                  required
-                  placeholder="Nome completo"
-                  maxLength={FIELD_LIMITS.MOTORISTA_TEXTO}
-                  error={errors.motorista || fieldErrors.motorista}
-                  helperText="Nenhum motorista cadastrado ainda — use o texto ou cadastre em Motoristas."
-                />
-              )}
-            </div>
-          )}
-
-          <div className="border-t border-border pt-5">
-            <p className="section-label">Dados do veículo</p>
-            <h2 className="text-base font-semibold text-text-primary">Características e frota</h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <FormField
-              label="Marca"
-              name="marca"
-              value={form.marca}
-              onChange={(e) => handleInputChange("marca", e.target.value)}
-              placeholder="Ex: Volvo, Iveco"
-              maxLength={FIELD_LIMITS.MARCA}
-            />
-            <FormField
-              label="Modelo"
-              name="modelo"
-              value={form.modelo}
-              onChange={(e) => handleInputChange("modelo", e.target.value)}
-              placeholder="Ex: FH 460 6x2T"
-              maxLength={FIELD_LIMITS.MODELO}
-            />
-            <FormField
-              label="Ano"
-              name="ano"
-              type="number"
-              value={form.ano}
-              onChange={(e) => handleInputChange("ano", e.target.value)}
-              placeholder="Ex: 2020"
-              min={FIELD_LIMITS.ANO_MIN}
-              max={FIELD_LIMITS.ANO_MAX}
-              useGrouping={false}
-              />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <FormField
-              label="Config. eixos"
-              name="config_eixos"
-              value={form.config_eixos}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, config_eixos: e.target.value }))
-              }
-              placeholder="Ex: 6x2, 6x4, 8x2"
-              maxLength={FIELD_LIMITS.CONFIG_EIXOS}
-            />
-            <FormField
-              label="Chassi"
-              name="chassi"
-              value={form.chassi}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, chassi: e.target.value }))
-              }
-              placeholder="Opcional"
-              mask="chassi"
-            />
-            <FormField
-              label="Empresa / frota"
-              name="empresa"
-              value={form.empresa}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, empresa: e.target.value }))
-              }
-              placeholder="Ex: Solofino, Colombocal"
-              maxLength={FIELD_LIMITS.EMPRESA}
-            />
-          </div>
-
-          <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border border-border bg-slate-50 px-3 text-sm font-medium text-text-primary">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-border text-secondary focus:ring-secondary"
-              checked={form.com_4_eixo}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  com_4_eixo: e.target.checked,
-                }))
-              }
-            />
-            Possui 4º eixo
-          </label>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FormField
-              label="Quantidade de Pneus"
+              label="Quantidade de pneus"
               name="qtd_pneus"
               type="number"
               value={form.qtd_pneus}
@@ -431,9 +262,11 @@ const CadastroCaminhao = () => {
               max={30}
               error={errors.qtd_pneus || fieldErrors.qtd_pneus}
             />
+          </div>
 
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <FormField
-              label="Quilometragem Atual"
+              label="Quilometragem atual"
               name="km_atual"
               type="number"
               value={form.km_atual}
@@ -444,7 +277,165 @@ const CadastroCaminhao = () => {
               max={FIELD_LIMITS.KM_MAX}
               error={errors.km_atual || fieldErrors.km_atual}
             />
+
+            {!isCarreta && (
+              <div className="space-y-1">
+                {motoristas.length > 0 ? (
+                  <SearchableSelect
+                    label="Motorista (opcional)"
+                    name="motorista_id"
+                    value={form.motorista_id}
+                    onChange={(id) => {
+                      const selected = motoristas.find(
+                        (m) => String(m.id) === String(id),
+                      );
+                      setForm((prev) => ({
+                        ...prev,
+                        motorista_id: id,
+                        motorista: selected?.nome || "",
+                      }));
+                    }}
+                    options={motoristaOptions}
+                    allowEmpty
+                    emptyLabel="Nenhum motorista"
+                    placeholder="Buscar motorista cadastrado..."
+                    error={fieldErrors.motorista_id}
+                  />
+                ) : (
+                  <FormField
+                    label="Motorista (opcional)"
+                    name="motorista"
+                    value={form.motorista}
+                    onChange={(e) =>
+                      handleInputChange("motorista", e.target.value)
+                    }
+                    placeholder="Nome de quem dirige"
+                    maxLength={FIELD_LIMITS.MOTORISTA_TEXTO}
+                    error={errors.motorista || fieldErrors.motorista}
+                    helperText="Pode deixar em branco e vincular depois."
+                  />
+                )}
+                <p className="text-xs text-text-secondary">
+                  Cadastros completos ficam em{" "}
+                  <Link to="/motoristas" className="text-secondary underline">
+                    Motoristas
+                  </Link>
+                  .
+                </p>
+              </div>
+            )}
           </div>
+
+          <div className="border-t border-border pt-4">
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-secondary hover:underline"
+              aria-expanded={maisDetalhes}
+              onClick={() => setMaisDetalhes((v) => !v)}
+            >
+              <Icon name="chevronDown" className={`h-4 w-4 transition-transform ${maisDetalhes ? "rotate-180" : ""}`} />
+              {maisDetalhes ? "Menos detalhes" : "Mais detalhes"}
+              <span className="font-normal text-text-secondary">(marca, modelo, ano, eixos, chassi…)</span>
+            </button>
+          </div>
+
+          {maisDetalhes && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {!isCarreta && (
+                  <FormField
+                    label="Número do Cavalo"
+                    name="numero_cavalo"
+                    type="number"
+                    value={form.numero_cavalo}
+                    onChange={(e) =>
+                      handleInputChange("numero_cavalo", e.target.value)
+                    }
+                    placeholder="Opcional"
+                    min={0}
+                    max={FIELD_LIMITS.NUMERO_CAVALO_MAX}
+                    error={errors.numero_cavalo || fieldErrors.numero_cavalo}
+                    useGrouping={false}
+                  />
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <FormField
+                  label="Marca"
+                  name="marca"
+                  value={form.marca}
+                  onChange={(e) => handleInputChange("marca", e.target.value)}
+                  placeholder="Ex: Volvo, Iveco"
+                  maxLength={FIELD_LIMITS.MARCA}
+                />
+                <FormField
+                  label="Modelo"
+                  name="modelo"
+                  value={form.modelo}
+                  onChange={(e) => handleInputChange("modelo", e.target.value)}
+                  placeholder="Ex: FH 460 6x2T"
+                  maxLength={FIELD_LIMITS.MODELO}
+                />
+                <FormField
+                  label="Ano"
+                  name="ano"
+                  type="number"
+                  value={form.ano}
+                  onChange={(e) => handleInputChange("ano", e.target.value)}
+                  placeholder="Ex: 2020"
+                  min={FIELD_LIMITS.ANO_MIN}
+                  max={FIELD_LIMITS.ANO_MAX}
+                  useGrouping={false}
+                  />
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <FormField
+                  label="Config. eixos"
+                  name="config_eixos"
+                  value={form.config_eixos}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, config_eixos: e.target.value }))
+                  }
+                  placeholder="Ex: 6x2, 6x4, 8x2"
+                  maxLength={FIELD_LIMITS.CONFIG_EIXOS}
+                />
+                <FormField
+                  label="Chassi"
+                  name="chassi"
+                  value={form.chassi}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, chassi: e.target.value }))
+                  }
+                  placeholder="Opcional"
+                  mask="chassi"
+                />
+                <FormField
+                  label="Empresa / frota"
+                  name="empresa"
+                  value={form.empresa}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, empresa: e.target.value }))
+                  }
+                  placeholder="Ex.: filial ou frota a que pertence"
+                  maxLength={FIELD_LIMITS.EMPRESA}
+                />
+              </div>
+              <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border border-border bg-slate-50 px-3 text-sm font-medium text-text-primary">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-border text-secondary focus:ring-secondary"
+                  checked={form.com_4_eixo}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      com_4_eixo: e.target.checked,
+                    }))
+                  }
+                />
+                Possui 4º eixo
+              </label>
+            </div>
+          )}
 
           <div className="sticky bottom-0 -mx-4 flex gap-3 border-t border-border bg-white/95 px-4 py-4 backdrop-blur sm:-mx-5 sm:px-5">
             <Button

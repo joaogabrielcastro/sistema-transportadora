@@ -773,7 +773,7 @@ const NotasEstoque = () => {
                   placeholder="Selecione a filial"
                   required
                   error={previewEmpresaErro || undefined}
-                  helperText={previewEmpresaErro ? undefined : "Solofino, Colombocal ou Transmotin."}
+                  helperText={previewEmpresaErro ? undefined : "Filial que recebeu a nota."}
                   className="mb-0"
                 />
                 <SearchableSelect

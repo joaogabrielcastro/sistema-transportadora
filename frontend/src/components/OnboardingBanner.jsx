@@ -9,10 +9,17 @@ import Icon from "./ui/Icon.jsx";
  * Passos em grade (numerados, os concluídos marcados no lugar), para o
  * título nunca ser espremido pelos botões em telas largas.
  */
-export default function OnboardingBanner({ onDismissed }) {
+export default function OnboardingBanner({ onDismissed, onVisibleChange }) {
   const [status, setStatus] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const visible = Boolean(
+    status && !status.dismissed && status.progress?.completed !== status.progress?.total,
+  );
+  useEffect(() => {
+    onVisibleChange?.(visible);
+  }, [visible, onVisibleChange]);
 
   useEffect(() => {
     let cancelled = false;

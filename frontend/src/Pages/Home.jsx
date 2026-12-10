@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo } from "react";
+import React, { lazy, Suspense, useMemo, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import {
   useCostPerKmReportQuery,
@@ -114,6 +114,7 @@ const Home = () => {
     user?.features?.telemetria === true && userHasPermission(user, PERMISSIONS.TELEMETRY_READ);
   const vehicleQuotaReached = isVehicleQuotaReached(user);
   const actions = useMemo(() => quickActionsFor(user), [user]);
+  const [onboardingVisible, setOnboardingVisible] = useState(false);
 
   const { data: overview, isLoading: overviewLoading, error: overviewError } =
     useReportsOverviewQuery();
@@ -144,7 +145,7 @@ const Home = () => {
 
   return (
     <PageLayout className="space-y-6">
-      <OnboardingBanner />
+      <OnboardingBanner onVisibleChange={setOnboardingVisible} />
 
       <PageHeader
         eyebrow={todayLabel()}
@@ -167,7 +168,7 @@ const Home = () => {
 
       <PlanQuotaBanner user={user} resource="vehicles" />
 
-      {noVehicles ? (
+      {noVehicles && !onboardingVisible ? (
         <EmptyState
           icon={<Icon name="truck" className="h-5 w-5" />}
           title="Comece cadastrando a sua frota"
@@ -182,95 +183,100 @@ const Home = () => {
         />
       ) : null}
 
-      <section aria-labelledby="resumo-operacional">
-        <h2 id="resumo-operacional" className="sr-only">Resumo operacional</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-          {canReadReports ? (
-            <StatCard
-              title={monthName ? `Custo em ${monthName}` : "Custo no mês"}
-              value={trendQuery.error ? "Indisponível" : formatCurrency(thisMonth?.totalCost ?? 0)}
-              loading={trendQuery.isLoading}
-              hint={prevMonth ? `Mês anterior: ${formatCurrency(prevMonth.totalCost ?? 0)}` : "Gastos + manutenções"}
-              color="green"
-              to="/relatorios"
-              icon={<Icon name="money" />}
-            />
-          ) : null}
-          {canReadReports ? (
-            <StatCard
-              title="Custo por km"
-              value={
-                costQuery.error
-                  ? "Indisponível"
-                  : avgCostPerKm != null && Number.isFinite(Number(avgCostPerKm)) && Number(avgCostPerKm) > 0
-                    ? `${Number(avgCostPerKm).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`
-                    : "—"
-              }
-              loading={costQuery.isLoading}
-              hint="Média da frota nos últimos 6 meses"
-              color="cyan"
-              to="/relatorios"
-              icon={<Icon name="gauge" />}
-            />
-          ) : null}
-          <StatCard
-            title="Veículos"
-            value={overviewError ? "Indisponível" : formatNumber(totalCaminhoes)}
-            loading={overviewLoading}
-            hint={
-              semMotorista != null
-                ? semMotorista > 0
-                  ? `${semMotorista} sem motorista`
-                  : "Todos com motorista"
-                : "Veículos cadastrados"
-            }
-            color="slate"
-            to="/frota"
-            icon={<Icon name="truck" />}
-          />
-        </div>
-      </section>
-
-      {canSeeTelemetry ? (
-        <FleetNowCard rows={telemetryQuery.data || []} loading={telemetryQuery.isLoading} />
-      ) : null}
-
-      <ModulosOperacao
-        verViagens={userHasPermission(user, PERMISSIONS.VIAGENS_READ)}
-        criarViagem={userHasPermission(user, PERMISSIONS.VIAGENS_CREATE)}
-        telemetriaAtiva={user?.features?.telemetria === true}
-      />
-
-      {canReadAlerts ? (
-        <section id="pendencias" className="scroll-mt-24" aria-label="Pendências da operação">
-          <OpsAlertsPanel
-            data={alertsQuery.data}
-            isLoading={alertsQuery.isLoading}
-            error={alertsQuery.error}
-            onRetry={() => alertsQuery.refetch()}
-          />
-        </section>
-      ) : null}
-
-      {canReadReports ? (
-        <Suspense
-          fallback={
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-              <div className="xl:col-span-2">
-                <CardSkeleton />
-              </div>
-              <CardSkeleton />
+      {/* Conta sem veículos: só os primeiros passos, sem cartões e gráficos zerados. */}
+      {noVehicles ? null : (
+        <>
+          <section aria-labelledby="resumo-operacional">
+            <h2 id="resumo-operacional" className="sr-only">Resumo operacional</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+              {canReadReports ? (
+                <StatCard
+                  title={monthName ? `Custo em ${monthName}` : "Custo no mês"}
+                  value={trendQuery.error ? "Indisponível" : formatCurrency(thisMonth?.totalCost ?? 0)}
+                  loading={trendQuery.isLoading}
+                  hint={prevMonth ? `Mês anterior: ${formatCurrency(prevMonth.totalCost ?? 0)}` : "Gastos + manutenções"}
+                  color="green"
+                  to="/relatorios"
+                  icon={<Icon name="money" />}
+                />
+              ) : null}
+              {canReadReports ? (
+                <StatCard
+                  title="Custo por km"
+                  value={
+                    costQuery.error
+                      ? "Indisponível"
+                      : avgCostPerKm != null && Number.isFinite(Number(avgCostPerKm)) && Number(avgCostPerKm) > 0
+                        ? `${Number(avgCostPerKm).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`
+                        : "—"
+                  }
+                  loading={costQuery.isLoading}
+                  hint="Média da frota nos últimos 6 meses"
+                  color="cyan"
+                  to="/relatorios"
+                  icon={<Icon name="gauge" />}
+                />
+              ) : null}
+              <StatCard
+                title="Veículos"
+                value={overviewError ? "Indisponível" : formatNumber(totalCaminhoes)}
+                loading={overviewLoading}
+                hint={
+                  semMotorista != null
+                    ? semMotorista > 0
+                      ? `${semMotorista} sem motorista`
+                      : "Todos com motorista"
+                    : "Veículos cadastrados"
+                }
+                color="slate"
+                to="/frota"
+                icon={<Icon name="truck" />}
+              />
             </div>
-          }
-        >
-          <DashboardCharts
-            trendMonths={months}
-            trendLoading={trendQuery.isLoading}
-            truckCosts={costQuery.data?.items}
-            truckCostsLoading={costQuery.isFetching}
+          </section>
+
+          {canSeeTelemetry ? (
+            <FleetNowCard rows={telemetryQuery.data || []} loading={telemetryQuery.isLoading} />
+          ) : null}
+
+          <ModulosOperacao
+            verViagens={userHasPermission(user, PERMISSIONS.VIAGENS_READ)}
+            criarViagem={userHasPermission(user, PERMISSIONS.VIAGENS_CREATE)}
+            telemetriaAtiva={user?.features?.telemetria === true}
           />
-        </Suspense>
-      ) : null}
+
+          {canReadAlerts ? (
+            <section id="pendencias" className="scroll-mt-24" aria-label="Pendências da operação">
+              <OpsAlertsPanel
+                data={alertsQuery.data}
+                isLoading={alertsQuery.isLoading}
+                error={alertsQuery.error}
+                onRetry={() => alertsQuery.refetch()}
+              />
+            </section>
+          ) : null}
+
+          {canReadReports ? (
+            <Suspense
+              fallback={
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                  <div className="xl:col-span-2">
+                    <CardSkeleton />
+                  </div>
+                  <CardSkeleton />
+                </div>
+              }
+            >
+              <DashboardCharts
+                trendMonths={months}
+                trendLoading={trendQuery.isLoading}
+                truckCosts={costQuery.data?.items}
+                truckCostsLoading={costQuery.isFetching}
+              />
+            </Suspense>
+          ) : null}
+        </>
+      )}
     </PageLayout>
   );
 };

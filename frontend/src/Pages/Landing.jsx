@@ -172,10 +172,10 @@ const PLAN_EXTRAS = [
     text: `Rastreador emprestado, adesão de ${formatPlanPrice(TELEMETRY_COMODATO.adesaoPorCaminhaoBrl)} por caminhão (${formatPlanPrice(TELEMETRY_COMODATO.adesaoGestaoTotalBrl)} no Gestão Total) e contrato de ${TELEMETRY_COMODATO.fidelidadeMeses} meses.`,
   },
   {
-    tag: "Gestão Pro e Gestão Total",
-    title: "Atendimento para começar bem",
-    price: "Incluso",
-    text: "Importamos sua planilha de veículos e gastos e damos suporte por WhatsApp. No Gestão Total, suporte prioritário e treinamento da equipe.",
+    tag: "Atendimento",
+    title: "Suporte por WhatsApp",
+    price: "Incluso em todos os planos",
+    text: "No Gestão Pro, importamos sua planilha de veículos e gastos. No Gestão Total, atendimento prioritário e treinamento da equipe.",
   },
 ];
 
@@ -215,7 +215,7 @@ function faqs(trialDays) {
     },
     {
       q: "Quais recursos estão em cada plano?",
-      a: "Gestão (R$ 249): até 5 caminhões e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios; CT-e e MDF-e com o adicional fiscal de R$ 149/mês. Gestão Pro (R$ 749, até 40 caminhões e 8 usuários) inclui CT-e, MDF-e, contrato de frete com CIOT, averbação, NF-e e estoque, com importação da sua planilha e suporte por WhatsApp. Gestão Total (R$ 1.490, até 100 caminhões e 20 usuários) soma suporte prioritário, treinamento e telemetria com adesão pela metade. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
+      a: "Gestão (R$ 249): até 5 caminhões e 2 usuários, com painel, frota, viagens, pneus, gastos, manutenção, documentos e relatórios; CT-e e MDF-e com o adicional fiscal de R$ 149/mês. Todos os planos têm suporte por WhatsApp. Gestão Pro (R$ 749, até 40 caminhões e 8 usuários) inclui CT-e, MDF-e, contrato de frete com CIOT, averbação, NF-e e estoque, com importação da sua planilha. Gestão Total (R$ 1.490, até 100 caminhões e 20 usuários) soma suporte prioritário, treinamento e telemetria com adesão pela metade. Telemetria e rastreamento são módulo adicional, fora desses planos. O registro do CIOT direto na ANTT exige o certificado A1 da empresa e a liberação da ANTT. Ordem de coleta não entra nos planos públicos.",
     },
     {
       q: "Tenho poucos caminhões e preciso emitir CT-e. Qual plano?",

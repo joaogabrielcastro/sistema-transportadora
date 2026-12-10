@@ -31,6 +31,7 @@ export const PLAN_CATALOG = Object.freeze([
       "Viagens com frete e lucro",
       "Relatórios de custo por km",
       "CT-e e MDF-e com o adicional fiscal (+ R$ 149/mês)",
+      "Suporte por WhatsApp",
     ],
     modules: [],
     trialEligible: true,

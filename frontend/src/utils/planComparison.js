@@ -223,7 +223,7 @@ export const PLAN_COMPARE_SECTIONS = [
       },
       {
         label: "Suporte por WhatsApp",
-        starter: false,
+        starter: true,
         fiscal: true,
         complete: "Prioritário",
       },

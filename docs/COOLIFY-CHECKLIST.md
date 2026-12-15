@@ -194,6 +194,25 @@ mudaram o nome, o limite do Gestão e os preços do Gestão Pro e do Gestão Tot
 5. CNPJs emissores ativos: 1 no Gestão (com adicional) e no Gestão Pro, até 5 no Gestão Total; isentos sem limite.
    Cada CNPJ custa R$ 49,80/mês na Brasil NFe. Quem já tinha mais CNPJs ativos continua emitindo, mas não ativa outro.
 
+## Helper do CIOT (só quando houver cliente para declarar CIOT)
+
+Serviço separado que roda a DLL oficial da ANTT e devolve o código da operação.
+Sem ele, o resto do sistema funciona normalmente; só o registro de CIOT fica
+indisponível.
+
+1. **New Resource → Dockerfile**, mesmo repositório, **Base Directory** `/ciot-helper`.
+2. **Sem domínio público**: deixe só na rede interna do Coolify (porta 8080).
+3. **Environment** do helper:
+   - `CIOT_AMBIENTE=homologacao` (troque para `producao` depois da homologação)
+   - `CIOT_HELPER_TOKEN=` um segredo longo (≥ 24 caracteres)
+4. **Environment** da API:
+   - `FISCAL_CIOT_URL=https://appservices-hml.antt.gov.br/pefServices/api` (produção: `https://appservices.antt.gov.br/pefServices/api`)
+   - `FISCAL_CIOT_HELPER_URL=http://<nome-interno-do-helper>:8080`
+   - `FISCAL_CIOT_HELPER_TOKEN=` o mesmo segredo do helper
+5. Confira: no terminal da API, `curl http://<nome-interno-do-helper>:8080/health` deve responder `"status":"ok"` com o ambiente certo.
+
+Ao passar para produção, troque **juntos** `CIOT_AMBIENTE` (helper) e `FISCAL_CIOT_URL` (API).
+
 ## Ordem recomendada de deploy
 
 1. **API** — health OK.

@@ -274,16 +274,32 @@ REST/JSON da ANTT com o certificado A1 da empresa (mTLS):
 | Retificar (não vale para lotação) | `RetificacaoOperacaoTransporte` |
 | Consultas | `ConsultarSituacaoTransportador`, `ConsultarFrotaTransportador`, `ConsultarCIOTGerado` |
 
-O número da operação (`IdOperacaoTransporte`) é gerado pelo serviço oficial da
-ANTT, o mesmo que a DLL `GeradorCIOTShared.dll` chama (regra B4).
+O número da operação (`IdOperacaoTransporte`) é gerado com a DLL oficial da
+ANTT (`GeradorCIOTShared.dll`, regra B4), que roda no **helper do CIOT**
+(`ciot-helper/`): um serviço .NET separado, com uma rota só. O backend pede o
+código, grava no registro do CIOT e só então declara. Se a declaração falhar,
+o reenvio usa o mesmo código; nunca se gera outro para a mesma operação.
+Detalhes e atualização das DLLs: `ciot-helper/README.md`.
 
 ### Variáveis de ambiente (Coolify)
+
+API:
 
 | Variável | Homologação | Produção |
 |---|---|---|
 | `FISCAL_CIOT_URL` | `https://appservices-hml.antt.gov.br/pefServices/api` | `https://appservices.antt.gov.br/pefServices/api` |
-| `FISCAL_CIOT_GERADOR_URL` | `https://appservices-hml.antt.gov.br/pefServices` | `https://mtcuybq605.execute-api.sa-east-1.amazonaws.com/api-ciot-prd/GeradorCIOT` |
-| `FISCAL_CIOT_GERADOR_CHAVE` | chave fornecida pela ANTT (segredo, nunca no repositório) | a mesma |
+| `FISCAL_CIOT_HELPER_URL` | endereço interno do helper, ex. `http://ciot-helper:8080` | o mesmo |
+| `FISCAL_CIOT_HELPER_TOKEN` | segredo compartilhado com o helper (≥ 24 caracteres) | o mesmo |
+
+Helper (`ciot-helper/`):
+
+| Variável | Homologação | Produção |
+|---|---|---|
+| `CIOT_AMBIENTE` | `homologacao` | `producao` |
+| `CIOT_HELPER_TOKEN` | o mesmo de `FISCAL_CIOT_HELPER_TOKEN` | o mesmo |
+
+O helper recusa subir se a DLL for de outro ambiente, e recusa gerar (409) se
+o ambiente de `FISCAL_CIOT_URL` for diferente do dele.
 
 ### Limites de quem declara direto na ANTT
 

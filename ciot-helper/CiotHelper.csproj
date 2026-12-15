@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>CiotHelper</AssemblyName>
+  </PropertyGroup>
+
+  <!-- As DLLs da ANTT são carregadas em tempo de execução; não entram no build. -->
+  <ItemGroup>
+    <Content Remove="dll/**" />
+    <None Remove="dll/**" />
+  </ItemGroup>
+
+</Project>

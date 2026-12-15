@@ -57,7 +57,7 @@ test(
       tenantId = res.body.data.user.tenantId;
       assert.equal(res.body.data.user.plan, "starter");
       assert.equal(res.body.data.user.quota?.unlimited, false);
-      assert.equal(res.body.data.user.quota?.vehicles?.limit, 8);
+      assert.equal(res.body.data.user.quota?.vehicles?.limit, 5);
       assert.equal(res.body.data.user.quota?.users?.limit, 2);
       assert.equal(res.body.data.user.quota?.users?.used, 1);
 
@@ -73,7 +73,7 @@ test(
 );
 
 test(
-  "plano Starter bloqueia o 9º veículo com PLAN_QUOTA_EXCEEDED",
+  "plano Gestão (contas novas) bloqueia o 6º veículo com PLAN_QUOTA_EXCEEDED",
   { skip: skipDb },
   async () => {
     const stamp = Date.now().toString(36);
@@ -92,7 +92,7 @@ test(
         secondary.password,
       );
 
-      await seedCaminhoes(secondary.tenant.id, 8);
+      await seedCaminhoes(secondary.tenant.id, 5);
 
       const blocked = await request(app)
         .post("/api/caminhoes")
@@ -102,8 +102,8 @@ test(
       assert.equal(blocked.status, 403);
       assert.equal(blocked.body.code, "PLAN_QUOTA_EXCEEDED");
       assert.equal(blocked.body.quota?.resource, "vehicles");
-      assert.equal(blocked.body.quota?.limit, 8);
-      assert.equal(blocked.body.quota?.used, 8);
+      assert.equal(blocked.body.quota?.limit, 5);
+      assert.equal(blocked.body.quota?.used, 5);
     } finally {
       await cleanupTenant(secondary.tenant.id);
     }

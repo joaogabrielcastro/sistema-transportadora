@@ -17,7 +17,7 @@ import {
 } from "../../src/services/fiscal/antt/ciotContrato.js";
 import {
   GeradorIdOperacaoAntt,
-  extrairCiotGerado,
+  ambienteCiot,
 } from "../../src/services/fiscal/antt/GeradorIdOperacaoAntt.js";
 
 /** Lotação própria: a transportadora (certificado) é a contratada. */
@@ -344,54 +344,61 @@ describe("CIOT — demais serviços", () => {
   });
 });
 
-describe("CIOT — gerador oficial do código (mesmo fluxo da DLL da ANTT)", () => {
+describe("CIOT — código da operação pelo helper da DLL oficial", () => {
   const origFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = origFetch;
-    delete process.env.FISCAL_CIOT_GERADOR_URL;
-    delete process.env.FISCAL_CIOT_GERADOR_CHAVE;
-    GeradorIdOperacaoAntt.limparCache();
+    delete process.env.FISCAL_CIOT_HELPER_URL;
+    delete process.env.FISCAL_CIOT_HELPER_TOKEN;
+    delete process.env.FISCAL_CIOT_URL;
   });
 
   it("sem configuração, recusa com 503 e mensagem clara", async () => {
     await assert.rejects(
       () => GeradorIdOperacaoAntt.gerar("11222333000181"),
-      (e) => e.statusCode === 503 && /FISCAL_CIOT_GERADOR_URL/.test(e.message),
+      (e) => e.statusCode === 503 && /FISCAL_CIOT_HELPER_URL/.test(e.message),
     );
   });
 
-  it("pede token com a chave e gera com Bearer + cnpj, reaproveitando o token", async () => {
-    process.env.FISCAL_CIOT_GERADOR_URL = "https://gerador.exemplo/pefServices/";
-    process.env.FISCAL_CIOT_GERADOR_CHAVE = "chave-teste";
+  it("chama o helper com Bearer, CNPJ só com dígitos e o ambiente da declaração", async () => {
+    process.env.FISCAL_CIOT_HELPER_URL = "http://ciot-helper:8080/";
+    process.env.FISCAL_CIOT_HELPER_TOKEN = "segredo-interno";
+    process.env.FISCAL_CIOT_URL = "https://appservices-hml.antt.gov.br/pefServices/api";
     const chamadas = [];
     globalThis.fetch = async (url, init) => {
       chamadas.push({ url, init });
-      const body = url.endsWith("/token")
-        ? { token: "tok-1" }
-        : { sucesso: true, dados: { ciot: `CIOT${chamadas.length}` } };
-      return new Response(JSON.stringify(body), { status: 200 });
+      return new Response(JSON.stringify({ idOperacao: "560000659352" }), { status: 200 });
     };
-    assert.equal(await GeradorIdOperacaoAntt.gerar("11.222.333/0001-81"), "CIOT2");
-    assert.equal(await GeradorIdOperacaoAntt.gerar("11222333000181"), "CIOT3");
-    assert.equal(chamadas.length, 3, "um token para as duas gerações");
-    assert.equal(chamadas[0].url, "https://gerador.exemplo/pefServices/token");
-    assert.equal(chamadas[0].init.headers.chave, "chave-teste");
-    assert.equal(chamadas[1].url, "https://gerador.exemplo/pefServices/gerar");
-    assert.equal(chamadas[1].init.headers.Authorization, "Bearer tok-1");
-    assert.deepEqual(JSON.parse(chamadas[1].init.body), { cnpj: "11222333000181" });
+    assert.equal(await GeradorIdOperacaoAntt.gerar("11.222.333/0001-81"), "560000659352");
+    assert.equal(chamadas[0].url, "http://ciot-helper:8080/ciot/id");
+    assert.equal(chamadas[0].init.headers.Authorization, "Bearer segredo-interno");
+    assert.deepEqual(JSON.parse(chamadas[0].init.body), {
+      cnpj: "11222333000181",
+      ambiente: "homologacao",
+    });
   });
 
-  it("token recusado vira 503", async () => {
-    process.env.FISCAL_CIOT_GERADOR_URL = "https://gerador.exemplo";
-    process.env.FISCAL_CIOT_GERADOR_CHAVE = "errada";
-    globalThis.fetch = async () => new Response("{}", { status: 401 });
-    await assert.rejects(() => GeradorIdOperacaoAntt.gerar("1"), (e) => e.statusCode === 503);
+  it("resposta sem 12 dígitos, token recusado ou ambiente trocado viram 503", async () => {
+    process.env.FISCAL_CIOT_HELPER_URL = "http://ciot-helper:8080";
+    process.env.FISCAL_CIOT_HELPER_TOKEN = "x";
+    const casos = [
+      [200, { idOperacao: "ERRO: falhou" }, /código da operação/],
+      [401, { erro: "Não autorizado." }, /FISCAL_CIOT_HELPER_TOKEN/],
+      [409, { erro: "outro ambiente" }, /CIOT_AMBIENTE/],
+      [502, { erro: "Falha ao gerar o código da operação na ANTT.", detalhe: "HTTP 500" }, /HTTP 500/],
+    ];
+    for (const [status, body, re] of casos) {
+      globalThis.fetch = async () => new Response(JSON.stringify(body), { status });
+      await assert.rejects(
+        () => GeradorIdOperacaoAntt.gerar("11222333000181"),
+        (e) => e.statusCode === 503 && re.test(e.message),
+      );
+    }
   });
 
-  it("lê o CIOT em dados.ciot, Dados.CIOT ou texto puro", () => {
-    assert.equal(extrairCiotGerado({ json: { dados: { ciot: "A1" } } }), "A1");
-    assert.equal(extrairCiotGerado({ json: { Dados: { CIOT: "B2" } } }), "B2");
-    assert.equal(extrairCiotGerado({ json: null, text: '"C3"' }), "C3");
-    assert.equal(extrairCiotGerado({ json: { erro: "x" } }), null);
+  it("ambiente vem da base da API PEF", () => {
+    assert.equal(ambienteCiot("https://appservices-hml.antt.gov.br/pefServices/api"), "homologacao");
+    assert.equal(ambienteCiot("https://appservices.antt.gov.br/pefServices/api"), "producao");
+    assert.equal(ambienteCiot(""), null);
   });
 });

@@ -10,6 +10,9 @@
 # Postgres (host): localhost:5434
 # Redis (host):    localhost:6379
 #
+# Helper do CIOT (DLL oficial da ANTT, homologação), opcional:
+#   docker compose --profile ciot up --build
+#
 # Só banco/redis (como antes):
 #   docker compose up db redis
 services:
@@ -74,6 +77,10 @@ services:
       UPLOADS_DIR: /app/uploads
       BRASIL_NFE_AMBIENTE: "2"
       FISCAL_SECRETS_KEY: local-dev-fiscal-secrets-key-atrack
+      # CIOT: só é usado com o helper ligado (--profile ciot).
+      FISCAL_CIOT_URL: https://appservices-hml.antt.gov.br/pefServices/api
+      FISCAL_CIOT_HELPER_URL: http://ciot-helper:8080
+      FISCAL_CIOT_HELPER_TOKEN: local-dev-ciot-helper-token-atrack
     volumes:
       - transportadora_uploads:/app/uploads
     depends_on:
@@ -121,6 +128,16 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
+
+  ciot-helper:
+    profiles: ["ciot"]
+    build:
+      context: ./ciot-helper
+    container_name: transportadora_ciot_helper_dev
+    restart: unless-stopped
+    environment:
+      CIOT_AMBIENTE: homologacao
+      CIOT_HELPER_TOKEN: local-dev-ciot-helper-token-atrack
 
   frontend:
     build:

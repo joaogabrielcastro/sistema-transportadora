@@ -437,11 +437,10 @@ function ResultadoPorCaminhao({ rows }) {
           <tr>
             <DataTableTh>Placa</DataTableTh>
             <DataTableTh align="right">Viagens</DataTableTh>
-            <DataTableTh align="right">Km</DataTableTh>
             <DataTableTh align="right">Fretes</DataTableTh>
-            <DataTableTh align="right">Lucro das viagens</DataTableTh>
-            <DataTableTh align="right">Custos fora das viagens</DataTableTh>
-            <DataTableTh align="right">Ajuste do diesel</DataTableTh>
+            <DataTableTh align="right">Lucro viagens</DataTableTh>
+            <DataTableTh align="right">Custos fora</DataTableTh>
+            <DataTableTh align="right">Ajuste diesel</DataTableTh>
             <DataTableTh align="right">Resultado</DataTableTh>
           </tr>
         </DataTableHead>
@@ -449,19 +448,21 @@ function ResultadoPorCaminhao({ rows }) {
           {rows.map((r) => (
             <DataTableRow key={String(r.id)}>
               <DataTableTd className="font-mono font-semibold">{r.nome}</DataTableTd>
-              <DataTableTd align="right" className="tabular-nums">
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">
                 {r.viagens}
+                <span className="block text-xs text-text-secondary">{fmtKm(r.km)}</span>
                 {r.viagens_com_prejuizo ? <span className="block text-xs text-red-700">{r.viagens_com_prejuizo} com prejuízo</span> : null}
               </DataTableTd>
-              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtKm(r.km)}</DataTableTd>
               <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{r.frete != null ? fmtMoney(r.frete) : "—"}</DataTableTd>
               <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-medium ${corResultado(r.lucro)}`}>{r.lucro != null ? fmtMoney(r.lucro) : "—"}</DataTableTd>
               <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{r.custos_fora_viagem ? `− ${fmtMoney(r.custos_fora_viagem)}` : "—"}</DataTableTd>
               <DataTableTd align="right" className="whitespace-nowrap tabular-nums">
                 {r.diesel_ajuste ? `${r.diesel_ajuste > 0 ? "−" : "+"} ${fmtMoney(Math.abs(r.diesel_ajuste))}` : "—"}
-                {r.diesel_periodo ? (
+                {r.diesel_periodo || r.diesel_viagens ? (
                   <span className="block text-xs text-text-secondary">
-                    abastecido {fmtMoney(r.diesel_periodo)} · viagens {fmtMoney(r.diesel_viagens)}
+                    abastecido {fmtMoney(r.diesel_periodo || 0)}
+                    <br />
+                    viagens {fmtMoney(r.diesel_viagens || 0)}
                   </span>
                 ) : null}
               </DataTableTd>

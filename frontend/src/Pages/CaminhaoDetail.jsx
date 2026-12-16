@@ -1,5 +1,6 @@
 import React, { useMemo, useState, lazy, Suspense } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
+import { SituacaoCaminhaoCard } from "../components/paradas/Paradas.jsx";
 import { useCaminhaoDetailQuery, usePneuAtribuirQueries } from "../hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../lib/queryKeys.js";
@@ -282,6 +283,7 @@ const CaminhaoDetail = () => {
 
         {activeTab === "resumo" && (
         <div className="space-y-6">
+        {caminhao.tipo_veiculo !== "carreta" ? <SituacaoCaminhaoCard caminhao={caminhao} canWrite={canWriteFrota} /> : null}
         <section aria-labelledby="indicadores-veiculo" className="space-y-3">
         <h2 id="indicadores-veiculo" className="section-label">Indicadores do veículo</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

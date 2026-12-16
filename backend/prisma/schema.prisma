@@ -62,6 +62,7 @@ model tenants {
   telemetry_device_commands    telemetry_device_commands[]
   viagens                      viagens[]
   viagem_historico             viagem_historico[]
+  caminhao_paradas             caminhao_paradas[]
   viagem_trechos               viagem_trechos[]
 
   @@index([slug])
@@ -116,6 +117,7 @@ model caminhoes {
   telemetry_alerts             telemetry_alerts[]
   telemetry_device_commands    telemetry_device_commands[]
   viagens                      viagens[]
+  caminhao_paradas             caminhao_paradas[]
 
   @@unique([tenant_id, placa])
   @@index([tenant_id])
@@ -1625,4 +1627,28 @@ model viagem_historico {
 
   @@index([viagem_id, criado_em])
   @@index([tenant_id, criado_em])
+}
+
+/// Caminhão parado (oficina, sinistro, documentação…): motivo, desde quando e
+/// previsão de volta. Aberta enquanto fim for nulo; no máximo uma aberta por
+/// caminhão (garantido no serviço).
+model caminhao_paradas {
+  id             Int       @id @default(autoincrement())
+  tenant_id      Int
+  caminhao_id    Int
+  /// oficina | sinistro | documentacao | sem_motorista | outro
+  motivo         String    @db.VarChar(30)
+  descricao      String?   @db.VarChar(500)
+  local          String?   @db.VarChar(160)
+  inicio         DateTime  @db.Timestamptz(6)
+  previsao_saida DateTime? @db.Timestamptz(6)
+  fim            DateTime? @db.Timestamptz(6)
+  criado_por     String?   @db.VarChar(120)
+  liberado_por   String?   @db.VarChar(120)
+  criado_em      DateTime  @default(now()) @db.Timestamptz(6)
+  tenants        tenants   @relation(fields: [tenant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  caminhoes      caminhoes @relation(fields: [caminhao_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, fim])
+  @@index([caminhao_id])
 }

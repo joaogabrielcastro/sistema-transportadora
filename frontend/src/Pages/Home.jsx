@@ -16,6 +16,7 @@ import EmptyState from "../components/EmptyState.jsx";
 import OnboardingBanner from "../components/OnboardingBanner.jsx";
 import PlanQuotaBanner from "../components/PlanQuotaBanner.jsx";
 import OpsAlertsPanel from "../components/dashboard/OpsAlertsPanel.jsx";
+import { DisponibilidadeFrotaCard } from "../components/paradas/Paradas.jsx";
 import ModulosOperacao from "../components/dashboard/ModulosOperacao.jsx";
 import { quickActionsFor } from "../components/layout/quickActions.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -234,6 +235,8 @@ const Home = () => {
               />
             </div>
           </section>
+
+          {userHasPermission(user, PERMISSIONS.FROTA_READ) ? <DisponibilidadeFrotaCard /> : null}
 
           {canSeeTelemetry ? (
             <FleetNowCard rows={telemetryQuery.data || []} loading={telemetryQuery.isLoading} />

@@ -46,6 +46,8 @@ import {
   formatDuracao,
   minutosDesde,
   periodoDias,
+  periodoMes,
+  ultimosMeses,
 } from "../../utils/viagens.js";
 
 const PERIODS = [
@@ -419,13 +421,136 @@ function TabelaGrupo({ title, rows, fin, nomeLabel }) {
   );
 }
 
+const corResultado = (n) => (n == null ? "text-text-light" : n < 0 ? "text-red-700" : "text-emerald-700");
+
+/** Lucro das viagens − custos do caminhão fora das viagens (manutenção, pneus, seguro…). */
+function ResultadoPorCaminhao({ rows }) {
+  if (!rows?.length) return null;
+  return (
+    <Card
+      title="Resultado por caminhão"
+      subtitle="Lucro das viagens − custos fora das viagens − diferença entre o diesel abastecido e o atribuído às viagens"
+      noPadding
+    >
+      <DataTable fixed={false}>
+        <DataTableHead>
+          <tr>
+            <DataTableTh>Placa</DataTableTh>
+            <DataTableTh align="right">Viagens</DataTableTh>
+            <DataTableTh align="right">Km</DataTableTh>
+            <DataTableTh align="right">Fretes</DataTableTh>
+            <DataTableTh align="right">Lucro das viagens</DataTableTh>
+            <DataTableTh align="right">Custos fora das viagens</DataTableTh>
+            <DataTableTh align="right">Ajuste do diesel</DataTableTh>
+            <DataTableTh align="right">Resultado</DataTableTh>
+          </tr>
+        </DataTableHead>
+        <DataTableBody>
+          {rows.map((r) => (
+            <DataTableRow key={String(r.id)}>
+              <DataTableTd className="font-mono font-semibold">{r.nome}</DataTableTd>
+              <DataTableTd align="right" className="tabular-nums">
+                {r.viagens}
+                {r.viagens_com_prejuizo ? <span className="block text-xs text-red-700">{r.viagens_com_prejuizo} com prejuízo</span> : null}
+              </DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtKm(r.km)}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{r.frete != null ? fmtMoney(r.frete) : "—"}</DataTableTd>
+              <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-medium ${corResultado(r.lucro)}`}>{r.lucro != null ? fmtMoney(r.lucro) : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{r.custos_fora_viagem ? `− ${fmtMoney(r.custos_fora_viagem)}` : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">
+                {r.diesel_ajuste ? `${r.diesel_ajuste > 0 ? "−" : "+"} ${fmtMoney(Math.abs(r.diesel_ajuste))}` : "—"}
+                {r.diesel_periodo ? (
+                  <span className="block text-xs text-text-secondary">
+                    abastecido {fmtMoney(r.diesel_periodo)} · viagens {fmtMoney(r.diesel_viagens)}
+                  </span>
+                ) : null}
+              </DataTableTd>
+              <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-bold ${corResultado(r.resultado_periodo)}`}>
+                {r.resultado_periodo != null ? fmtMoney(r.resultado_periodo) : "—"}
+              </DataTableTd>
+            </DataTableRow>
+          ))}
+        </DataTableBody>
+      </DataTable>
+    </Card>
+  );
+}
+
+/** Cada viagem finalizada com o lucro ou prejuízo, do pior para o melhor. */
+function ResultadoPorViagem({ rows }) {
+  if (!rows?.length) return null;
+  return (
+    <Card title="Lucro ou prejuízo por viagem" subtitle="Da viagem que mais deu prejuízo para a que mais deu lucro" noPadding>
+      <DataTable fixed={false}>
+        <DataTableHead>
+          <tr>
+            <DataTableTh>Viagem</DataTableTh>
+            <DataTableTh>Trajeto</DataTableTh>
+            <DataTableTh align="right">Km</DataTableTh>
+            <DataTableTh align="right">Fretes</DataTableTh>
+            <DataTableTh align="right">Comissão</DataTableTh>
+            <DataTableTh align="right">Diesel</DataTableTh>
+            <DataTableTh align="right">Outras despesas</DataTableTh>
+            <DataTableTh align="right">Resultado</DataTableTh>
+          </tr>
+        </DataTableHead>
+        <DataTableBody>
+          {rows.map((v) => (
+            <DataTableRow key={v.id}>
+              <DataTableTd className="whitespace-nowrap">
+                <Link to={`/viagens/${v.id}`} className="font-semibold text-secondary hover:underline">nº {v.numero}</Link>
+                <span className="block font-mono text-xs text-text-secondary">{v.placa}</span>
+              </DataTableTd>
+              <DataTableTd className="min-w-[12rem]">
+                {v.origem} → {v.destino}
+                <span className="block text-xs text-text-secondary">{[v.motorista, v.chegada_em ? fmtDataHora(v.chegada_em) : null].filter(Boolean).join(" · ")}</span>
+              </DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtKm(v.km)}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{v.receita != null ? fmtMoney(v.receita) : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{v.comissao ? fmtMoney(v.comissao) : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">
+                {fmtMoney(v.diesel)}
+                {v.diesel_metodo === "lancado" ? <span className="block text-xs text-text-secondary">lançado</span> : null}
+              </DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtMoney(v.despesas_sem_diesel)}</DataTableTd>
+              <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-bold ${corResultado(v.lucro)}`}>
+                {v.lucro != null ? fmtMoney(v.lucro) : "sem frete"}
+                {v.margem_pct != null ? <span className="block text-xs font-normal text-text-secondary">{fmtPct(v.margem_pct)}</span> : null}
+              </DataTableTd>
+            </DataTableRow>
+          ))}
+        </DataTableBody>
+      </DataTable>
+    </Card>
+  );
+}
+
 function Relatorio({ days, fin }) {
-  const params = useMemo(() => periodoDias(days), [days]);
+  // Mês fechado (como o relatório de rentabilidade) ou os últimos dias escolhidos acima.
+  const [mes, setMes] = useState("");
+  const meses = useMemo(() => ultimosMeses(12), []);
+  const params = useMemo(() => (mes ? periodoMes(mes) : periodoDias(days)), [mes, days]);
   const { data, isLoading, isError } = useViagensRelatorioQuery(params);
   if (isError) return <Alert type="error" message="Não foi possível carregar o relatório." />;
   if (isLoading) return <div className="card p-4"><TableSkeleton rows={5} columns={5} /></div>;
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <label htmlFor="relatorio-mes" className="text-text-secondary">Período do relatório</label>
+        <select
+          id="relatorio-mes"
+          className="min-h-10 rounded-lg border border-border bg-white px-3 text-sm text-text-primary"
+          value={mes}
+          onChange={(e) => setMes(e.target.value)}
+        >
+          <option value="">Últimos {days} dias</option>
+          {meses.map((m) => (
+            <option key={m.value} value={m.value}>{m.label}</option>
+          ))}
+        </select>
+      </div>
+      {fin ? <ResultadoPorCaminhao rows={data?.por_caminhao} /> : null}
+      {fin ? <ResultadoPorViagem rows={data?.viagens} /> : null}
       <div className="grid gap-5 xl:grid-cols-2">
         <TabelaGrupo title="Por caminhão" nomeLabel="Placa" rows={data?.por_caminhao} fin={fin} />
         <TabelaGrupo title="Por motorista" nomeLabel="Motorista" rows={data?.por_motorista} fin={fin} />
@@ -433,7 +558,8 @@ function Relatorio({ days, fin }) {
       <TabelaGrupo title="Por cliente" nomeLabel="Cliente" rows={data?.por_cliente} fin={fin} />
       {fin ? (
         <p className="text-xs text-text-secondary">
-          Frete e lucro somam só as viagens com valor do frete informado. Lucro = frete − despesas da viagem.
+          Frete e lucro somam só as viagens com frete informado. Lucro = fretes (ida + volta) − comissão do motorista −
+          despesas da viagem − diesel pelos km (km da viagem × média de diesel por km do caminhão).
         </p>
       ) : null}
       {fin && data?.por_categoria?.length ? (

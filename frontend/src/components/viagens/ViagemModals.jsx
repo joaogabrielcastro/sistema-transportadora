@@ -53,7 +53,54 @@ function useTiposGasto(enabled = true) {
   });
 }
 
-const cargaFreteVazio = { cliente_nome: "", carga_descricao: "", carga_peso_kg: "", valor_frete: "", frete_vencimento: "" };
+const cargaFreteVazio = {
+  cliente_nome: "",
+  carga_descricao: "",
+  carga_peso_kg: "",
+  valor_frete: "",
+  frete_vencimento: "",
+  comissao_pct: "",
+  trechos: [],
+};
+
+const trechoVazio = (carregado, origem = "", destino = "") => ({
+  origem,
+  destino,
+  carregado,
+  cliente_nome: "",
+  carga_descricao: "",
+  carga_peso_kg: "",
+  valor_frete: "",
+});
+
+/** Trechos vindos da API → formulário (números viram texto). */
+function trechosDoServidor(list = []) {
+  const t = (v) => (v == null ? "" : String(v));
+  return list.map((x) => ({
+    origem: x.origem || "",
+    destino: x.destino || "",
+    carregado: x.carregado !== false,
+    cliente_nome: t(x.cliente_nome),
+    carga_descricao: t(x.carga_descricao),
+    carga_peso_kg: t(x.carga_peso_kg),
+    valor_frete: t(x.valor_frete),
+  }));
+}
+
+/** Trechos do formulário → API. Quem não vê valores não manda frete (a API mantém o gravado). */
+function trechosPayload(list, financeiro) {
+  const texto = (v) => String(v ?? "").trim() || null;
+  const numero = (v) => (String(v ?? "").trim() === "" ? null : Number(v));
+  return list.map((t) => ({
+    origem: t.origem.trim(),
+    destino: t.destino.trim(),
+    carregado: Boolean(t.carregado),
+    cliente_nome: t.carregado ? texto(t.cliente_nome) : null,
+    carga_descricao: t.carregado ? texto(t.carga_descricao) : null,
+    carga_peso_kg: t.carregado ? numero(t.carga_peso_kg) : null,
+    ...(financeiro ? { valor_frete: t.carregado ? numero(t.valor_frete) : null } : {}),
+  }));
+}
 
 /** Converte os campos de carga/frete do formulário para a API ("" vira null). */
 function cargaFretePayload(form, financeiro, vencimento = false) {
@@ -70,7 +117,7 @@ function cargaFretePayload(form, financeiro, vencimento = false) {
 }
 
 /** Cliente, o que está carregando, peso e valor do frete — usados na criação e na edição. */
-function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false }) {
+function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, comissaoHelper }) {
   const sugestoes = useViagemSugestoesQuery(enabled);
   const clientes = sugestoes.data?.clientes || [];
   const cargas = sugestoes.data?.cargas || [];
@@ -90,7 +137,7 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false }
   }
   return (
     <fieldset className="rounded-xl border border-border p-4">
-      <legend className="px-1 text-sm font-semibold text-text-primary">Carga e frete</legend>
+      <legend className="px-1 text-sm font-semibold text-text-primary">Ida: carga e frete</legend>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField
           label="Cliente (opcional)"
@@ -136,7 +183,23 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false }
             value={form.valor_frete}
             onChange={set("valor_frete")}
             placeholder="0,00"
-            helperText="Quanto a empresa recebe pela viagem. O lucro é o frete menos as despesas."
+            helperText="Frete da ida. O frete da volta vai nos trechos abaixo."
+          />
+        ) : null}
+        {financeiro ? (
+          <FormField
+            label="Comissão do motorista (%)"
+            name="comissao_pct"
+            type="number"
+            decimals={2}
+            min={0}
+            max={100}
+            value={form.comissao_pct}
+            onChange={set("comissao_pct")}
+            placeholder="Ex.: 14"
+            helperText={
+              comissaoHelper || "Sai do total dos fretes da viagem (ida + volta) e entra no lucro."
+            }
           />
         ) : null}
         {financeiro && vencimento ? (
@@ -182,6 +245,90 @@ CargaFreteFields.propTypes = {
   financeiro: PropTypes.bool,
   enabled: PropTypes.bool,
   vencimento: PropTypes.bool,
+  comissaoHelper: PropTypes.string,
+};
+
+/**
+ * Trechos depois da ida: volta carregado, outra carga no caminho ou volta vazio.
+ * Com eles a viagem mostra para onde o caminhão foi, com quanto peso e se voltou carregado.
+ */
+function TrechosFields({ form, setForm, financeiro }) {
+  const trechos = form.trechos || [];
+  const ultimoDestino = trechos.length ? trechos[trechos.length - 1].destino : form.destino;
+  const update = (i, k, v) =>
+    setForm((f) => ({ ...f, trechos: f.trechos.map((t, j) => (j === i ? { ...t, [k]: v } : t)) }));
+  const add = (carregado) =>
+    setForm((f) => ({
+      ...f,
+      trechos: [...(f.trechos || []), trechoVazio(carregado, ultimoDestino || "", carregado ? "" : f.origem || "")],
+    }));
+  const remove = (i) => setForm((f) => ({ ...f, trechos: f.trechos.filter((_, j) => j !== i) }));
+
+  return (
+    <fieldset className="rounded-xl border border-border p-4">
+      <legend className="px-1 text-sm font-semibold text-text-primary">Volta e outros trechos</legend>
+      <p className="mb-3 text-xs text-text-secondary">
+        Registre a volta carregado (com o frete dela) ou a volta vazio. O lucro da viagem soma os fretes de todos os trechos.
+      </p>
+      <div className="space-y-3">
+        {trechos.map((t, i) => (
+          <div key={i} className="rounded-lg border border-border bg-slate-50/60 p-3" data-testid="viagem-trecho">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                Trecho {i + 2} · {t.carregado ? "carregado" : "vazio"}
+              </span>
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
+                  <input
+                    type="checkbox"
+                    className="rounded border-border"
+                    checked={!t.carregado}
+                    onChange={(e) => update(i, "carregado", !e.target.checked)}
+                  />
+                  Rodou vazio
+                </label>
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-red-600 hover:underline"
+                  onClick={() => remove(i)}
+                >
+                  Remover
+                </button>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Origem" name={`trecho_${i}_origem`} value={t.origem} onChange={(e) => update(i, "origem", e.target.value)} placeholder="Cidade - UF" maxLength={160} required />
+              <FormField label="Destino" name={`trecho_${i}_destino`} value={t.destino} onChange={(e) => update(i, "destino", e.target.value)} placeholder="Cidade - UF" maxLength={160} required />
+              {t.carregado ? (
+                <>
+                  <FormField label="Cliente (opcional)" name={`trecho_${i}_cliente`} value={t.cliente_nome} onChange={(e) => update(i, "cliente_nome", e.target.value)} list="viagem-clientes" autoComplete="off" maxLength={160} />
+                  <FormField label="Carga (opcional)" name={`trecho_${i}_carga`} value={t.carga_descricao} onChange={(e) => update(i, "carga_descricao", e.target.value)} list="viagem-cargas" autoComplete="off" maxLength={160} />
+                  <FormField label="Peso em kg (opcional)" name={`trecho_${i}_peso`} type="number" decimals={2} min={0} value={t.carga_peso_kg} onChange={(e) => update(i, "carga_peso_kg", e.target.value)} />
+                  {financeiro ? (
+                    <FormField label="Frete do trecho (R$)" name={`trecho_${i}_frete`} type="number" decimals={2} min={0} value={t.valor_frete} onChange={(e) => update(i, "valor_frete", e.target.value)} placeholder="0,00" />
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => add(true)}>
+          + Volta carregado
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => add(false)}>
+          + Volta vazio
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
+
+TrechosFields.propTypes = {
+  form: PropTypes.object.isRequired,
+  setForm: PropTypes.func.isRequired,
+  financeiro: PropTypes.bool,
 };
 
 function ModalActions({ onCancel, busy, submitLabel, disabled, danger }) {
@@ -272,6 +419,9 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
           km_inicial: Number(form.km_inicial),
           observacoes: form.observacoes.trim() || null,
           ...cargaFretePayload(form, canFinanceiro, vencimento),
+          ...(form.trechos.length ? { trechos: trechosPayload(form.trechos, canFinanceiro) } : {}),
+          // Em branco: a API usa a comissão da última viagem do motorista.
+          ...(canFinanceiro && String(form.comissao_pct).trim() !== "" ? { comissao_pct: Number(form.comissao_pct) } : {}),
           iniciar: Boolean(form.iniciar),
         },
       });
@@ -333,7 +483,15 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
               required
             />
           </div>
-          <CargaFreteFields form={form} set={set} financeiro={Boolean(canFinanceiro)} enabled={isOpen} vencimento={vencimento} />
+          <CargaFreteFields
+            form={form}
+            set={set}
+            financeiro={Boolean(canFinanceiro)}
+            enabled={isOpen}
+            vencimento={vencimento}
+            comissaoHelper="Em branco, usa a comissão da última viagem do motorista."
+          />
+          <TrechosFields form={form} setForm={setForm} financeiro={Boolean(canFinanceiro)} />
           <FormField
             label="Observações (opcional)"
             name="observacoes"
@@ -498,6 +656,8 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
             carga_peso_kg: viagem.carga_peso_kg != null ? String(viagem.carga_peso_kg) : "",
             valor_frete: viagem.valor_frete != null ? String(viagem.valor_frete) : "",
             frete_vencimento: viagem.frete_vencimento || "",
+            comissao_pct: viagem.comissao_pct != null ? String(viagem.comissao_pct) : "",
+            trechos: trechosDoServidor(viagem.trechos),
             motivo: "",
           }
         : null,
@@ -533,6 +693,13 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
     put("observacoes", form.observacoes.trim() || null, viagem.observacoes);
     const cf = cargaFretePayload(form, financeiro, vencimento);
     for (const [k, v] of Object.entries(cf)) put(k, v, viagem[k]);
+    if (financeiro) {
+      const pct = String(form.comissao_pct).trim() === "" ? null : Number(form.comissao_pct);
+      if ((pct ?? null) !== (viagem.comissao_pct ?? null)) body.comissao_pct = pct;
+    }
+    const trechosNovos = trechosPayload(form.trechos, financeiro);
+    const trechosAntes = trechosPayload(trechosDoServidor(viagem.trechos), financeiro);
+    if (JSON.stringify(trechosNovos) !== JSON.stringify(trechosAntes)) body.trechos = trechosNovos;
     if (finalizada) {
       if (fromLocalInput(form.chegada_em) !== toIsoMinute(viagem.chegada_em)) body.chegada_em = fromLocalInput(form.chegada_em);
       put("km_final", Number(form.km_final), viagem.km_final);
@@ -600,6 +767,7 @@ export function EditarViagemModal({ viagem, isOpen, onClose }) {
             ) : null}
           </div>
           <CargaFreteFields form={form} set={set} financeiro={financeiro} enabled={isOpen} vencimento={vencimento} />
+          <TrechosFields form={form} setForm={setForm} financeiro={financeiro} />
           <FormField label="Observações" name="observacoes" type="textarea" rows={2} value={form.observacoes} onChange={set("observacoes")} maxLength={2000} />
           {finalizada ? (
             <>

@@ -79,6 +79,10 @@ export const CAMPO_LABEL = Object.freeze({
   valor_frete: "Valor do frete",
   lucro: "Lucro",
   margem_pct: "Margem",
+  diesel: "Diesel pelos km",
+  comissao: "Comissão do motorista",
+  comissao_pct: "Comissão (%)",
+  trechos: "Trechos",
   frete_vencimento: "Vencimento do frete",
   frete_recebido_em: "Frete recebido em",
 });
@@ -158,7 +162,8 @@ export function formatHistoricoValor(campo, v) {
   if (v == null || v === "") return "—";
   if (["saida_em", "chegada_em", "registrado_em"].includes(campo)) return fmtDataHora(v);
   if (["km_inicial", "km_final", "km_percorrido", "km_registro"].includes(campo)) return fmtKm(v);
-  if (["valor", "total_despesas", "valor_frete", "lucro"].includes(campo)) return fmtMoney(v);
+  if (["valor", "total_despesas", "valor_frete", "lucro", "diesel", "comissao"].includes(campo)) return fmtMoney(v);
+  if (campo === "comissao_pct") return fmtPct(v);
   if (campo === "frete_vencimento" || campo === "frete_recebido_em") return fmtDia(v);
   if (campo === "carga_peso_kg") return fmtPeso(v);
   if (campo === "margem_pct") return fmtPct(v);
@@ -186,6 +191,26 @@ export function historicoLinhas(alteracoes) {
 }
 
 /** Início do dia, N dias atrás (hoje conta como um dia). */
+/** Mês inteiro ("AAAA-MM") no horário local: do dia 1 às 23:59 do último dia. */
+export function periodoMes(mes) {
+  const [y, m] = String(mes).split("-").map(Number);
+  const de = new Date(y, m - 1, 1);
+  const ate = new Date(y, m, 0, 23, 59, 59, 999);
+  return { de: de.toISOString(), ate: ate.toISOString() };
+}
+
+/** Últimos `n` meses (o atual primeiro) para escolher o período do relatório. */
+export function ultimosMeses(n = 12, now = new Date()) {
+  const out = [];
+  for (let i = 0; i < n; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const label = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+    out.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
+  }
+  return out;
+}
+
 export function periodoDias(days, now = new Date()) {
   const de = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
   const ate = new Date(now);

@@ -450,3 +450,111 @@ test("viagens: fretes a receber por cliente, recebimento e liberação por plano
     await cleanupTenant(A.tid);
   }
 });
+
+test("viagens: ida e volta, comissão, diesel pelos km e resultado por caminhão", { skip }, async () => {
+  const stamp = Date.now().toString(36);
+  const A = await setupTenant(stamp, "r");
+  try {
+    const combustivel = await tipoGasto("Combustível");
+    const pedagio = await tipoGasto("Pedágio");
+    const manutencao = await tipoGasto("Manutenção");
+    const H = A.auth.authHeader;
+    const dia = (n) => new Date(Date.now() - n * 86_400_000);
+
+    // Abastecimentos do caminhão (fora da viagem) para a média: 1.000 km com R$ 2.500 depois do primeiro.
+    for (const [d, km, valor] of [[20, 10000, 3000], [15, 10500, 1200], [10, 11000, 1300]]) {
+      await prisma.gastos.create({
+        data: {
+          tenant_id: A.tid, caminhao_id: A.caminhao.id, tipo_gasto_id: combustivel.id, valor,
+          data_gasto: new Date(dia(d).toISOString().slice(0, 10)), km_registro: km, quantidade_combustivel: valor / 6,
+        },
+      });
+    }
+    // Manutenção do mês: custo do caminhão fora das viagens.
+    await prisma.gastos.create({
+      data: { tenant_id: A.tid, caminhao_id: A.caminhao.id, tipo_gasto_id: manutencao.id, valor: 700, data_gasto: new Date(dia(3).toISOString().slice(0, 10)) },
+    });
+
+    const criada = await request(app).post("/api/viagens").set(H).send({
+      caminhao_id: A.caminhao.id, motorista_id: A.motorista.id, saida_em: dia(6),
+      origem: "Colombo - PR", destino: "Maringá - PR", km_inicial: 11000,
+      cliente_nome: "Irmãos Bortolato", carga_descricao: "Cal hidratado", carga_peso_kg: 43160, valor_frete: 4460,
+      comissao_pct: 14,
+      trechos: [
+        { origem: "Iretama - PR", destino: "São Francisco do Sul - SC", cliente_nome: "Tindiana Logística", carga_descricao: "Soja", carga_peso_kg: 39360, valor_frete: 6796.38 },
+        { origem: "São Francisco do Sul - SC", destino: "Colombo - PR", carregado: false, valor_frete: 999 },
+      ],
+    });
+    assert.equal(criada.status, 201, criada.body?.error);
+    const v = criada.body.data;
+    assert.equal(v.trechos.length, 2);
+    assert.equal(v.trechos[0].carga_peso_kg, 39360);
+    assert.equal(v.trechos[1].carregado, false);
+    assert.equal(v.trechos[1].valor_frete, null, "trecho vazio não tem frete");
+    assert.equal(v.comissao_pct, 14);
+
+    await request(app).post(`/api/viagens/${v.id}/despesas`).set(H).send({
+      tipo_gasto_id: pedagio.id, descricao: "Pedágio", valor: 400, registrado_em: dia(5),
+    }).expect(201);
+    await request(app).post(`/api/viagens/${v.id}/despesas`).set(H).send({
+      tipo_gasto_id: combustivel.id, descricao: "Diesel no posto", valor: 3000, registrado_em: dia(5),
+    }).expect(201);
+
+    const fim = await request(app).post(`/api/viagens/${v.id}/encerrar`).set(H).send({ chegada_em: dia(2), km_final: 12200 });
+    assert.equal(fim.status, 200, fim.body?.error);
+    const r = fim.body.data.resultado;
+    assert.equal(r.receita, 11256.38);
+    assert.equal(r.comissao, 1575.89);
+    assert.equal(r.diesel_metodo, "km");
+    assert.equal(r.diesel_custo_km, 2.5);
+    assert.equal(r.diesel, 3000, "1.200 km × R$ 2,50");
+    assert.equal(r.diesel_lancado, 3000);
+    assert.equal(r.despesas_sem_diesel, 400);
+    assert.equal(r.lucro, 11256.38 - 1575.89 - 400 - 3000);
+    assert.equal(fim.body.data.lucro, r.lucro);
+    const histFim = await request(app).get(`/api/viagens/${v.id}/historico`).set(H);
+    const enc = histFim.body.data.find((h) => h.acao === "encerrada").alteracoes;
+    assert.equal(enc.lucro, r.lucro, "histórico do encerramento usa o resultado novo");
+    assert.equal(enc.comissao, r.comissao);
+    assert.equal(enc.diesel, r.diesel);
+
+    // Edição dos trechos fica no histórico; operador sem valores não apaga o frete da volta.
+    const operador = await userWith(A.auth, stamp, "rop", "operator", [
+      "viagens.read", "viagens.create", "viagens.start", "viagens.finish", "viagens.edit", "viagens.despesas.read",
+    ]);
+    const visto = await request(app).get(`/api/viagens/${v.id}`).set(operador.authHeader);
+    assert.equal(visto.body.data.resultado, null);
+    assert.equal(visto.body.data.trechos[0].valor_frete, null);
+    const trechosOp = visto.body.data.trechos.map(({ ordem, ...t }) => ({ ...t, carga_descricao: t.carga_descricao === "Soja" ? "Soja em grão" : t.carga_descricao }));
+    const edOp = await request(app).patch(`/api/viagens/${v.id}`).set(operador.authHeader).send({ trechos: trechosOp, motivo: "Ajuste da carga" });
+    assert.equal(edOp.status, 200, edOp.body?.error);
+    const depois = await request(app).get(`/api/viagens/${v.id}`).set(H);
+    assert.equal(depois.body.data.trechos[0].carga_descricao, "Soja em grão");
+    assert.equal(depois.body.data.trechos[0].valor_frete, 6796.38, "frete da volta mantido");
+    const hist = await request(app).get(`/api/viagens/${v.id}/historico`).set(H);
+    assert.ok(hist.body.data.some((h) => h.alteracoes?.trechos), "troca de trechos no histórico");
+
+    // Nova viagem do mesmo motorista herda a comissão.
+    const nova = await request(app).post("/api/viagens").set(H).send({
+      caminhao_id: A.caminhao.id, motorista_id: A.motorista.id, saida_em: dia(1), origem: "Colombo - PR", destino: "Curitiba - PR", km_inicial: 12200, iniciar: false,
+    });
+    assert.equal(nova.status, 201, nova.body?.error);
+    assert.equal(nova.body.data.comissao_pct, 14);
+
+    // Relatório: resultado da viagem e do caminhão com a manutenção do período.
+    const rel = await request(app).get("/api/viagens/relatorio").query({ de: dia(30).toISOString(), ate: new Date().toISOString() }).set(H);
+    assert.equal(rel.status, 200, rel.body?.error);
+    const cam = rel.body.data.por_caminhao[0];
+    assert.equal(cam.lucro, r.lucro);
+    assert.equal(cam.custos_fora_viagem, 700, "abastecimentos fora da viagem não contam como custo fixo");
+    // Diesel abastecido no período (3 abastecimentos + o da viagem) − diesel atribuído à viagem pelos km.
+    assert.equal(cam.diesel_periodo, 3000 + 1200 + 1300 + 3000);
+    assert.equal(cam.diesel_viagens, 3000);
+    assert.equal(cam.diesel_ajuste, 5500);
+    assert.equal(cam.resultado_periodo, Math.round((r.lucro - 700 - 5500) * 100) / 100);
+    assert.equal(rel.body.data.viagens.length, 1);
+    assert.equal(rel.body.data.viagens[0].lucro, r.lucro);
+  } finally {
+    await cleanupTenant(A.tid);
+  }
+});

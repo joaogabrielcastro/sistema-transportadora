@@ -36,6 +36,7 @@ import {
 } from "../utils/gastoDetalhes.js";
 import GastoDetalhesFields from "../components/gasto/GastoDetalhesFields.jsx";
 import CombustivelXmlImport from "../components/gasto/CombustivelXmlImport.jsx";
+import ImportarAbastecimentos from "../components/gasto/ImportarAbastecimentos.jsx";
 import { formatCurrency, formatDate } from "../utils/formatters.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiFetch, parseApiError } from "../lib/apiClient.js";
@@ -918,6 +919,7 @@ const ManutencaoGastos = () => {
   });
 
   const [formOpen, setFormOpen] = useState(() => Boolean(searchParams.get("novo")));
+  const [importarOpen, setImportarOpen] = useState(false);
   const formRef = useRef(null);
   const [registroSelecionado, setRegistroSelecionado] = useState(null);
   const [registroEmEdicao, setRegistroEmEdicao] = useState(null);
@@ -1303,6 +1305,14 @@ const ManutencaoGastos = () => {
         subtitle="Combustível, pedágio, multas, serviços de oficina e demais despesas da frota."
         actions={
           canWrite ? (
+            <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setImportarOpen(true)}
+              icon={<Icon name="fuel" className="h-4 w-4" />}
+            >
+              Importar abastecimentos
+            </Button>
             <Button
               variant={formOpen ? "outline" : "primary"}
               aria-expanded={formOpen}
@@ -1311,9 +1321,17 @@ const ManutencaoGastos = () => {
             >
               {formOpen ? "Fechar formulário" : "Novo lançamento"}
             </Button>
+            </div>
           ) : null
         }
       />
+      {canWrite && (
+        <ImportarAbastecimentos
+          isOpen={importarOpen}
+          onClose={() => setImportarOpen(false)}
+          onImported={() => refetch()}
+        />
+      )}
 
       {!canWrite && (
         <Alert

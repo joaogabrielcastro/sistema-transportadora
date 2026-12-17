@@ -1,15 +1,8 @@
 import React from "react";
 import { Button, LoadingSpinner, Modal } from "./ui";
 import NotaManualForm from "./NotaManualForm.jsx";
-import { formatUnitPrice } from "../utils/formatters.js";
+import { formatMoneyOuTraco, formatUnitPrice } from "../utils/formatters.js";
 
-function formatMoney(value) {
-  if (value == null || value === "") return "—";
-  return Number(value).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-}
 
 function formatDate(value) {
   if (!value) return "—";
@@ -104,11 +97,11 @@ export default function NotaDetailModal({
             />
             <InfoItem
               label="Desconto"
-              value={formatMoney(nota.valor_desconto)}
+              value={formatMoneyOuTraco(nota.valor_desconto)}
             />
-            <InfoItem label="Frete" value={formatMoney(nota.valor_frete)} />
-            <InfoItem label="IPI" value={formatMoney(nota.valor_ipi)} />
-            <InfoItem label="Valor total" value={formatMoney(nota.valor_total)} />
+            <InfoItem label="Frete" value={formatMoneyOuTraco(nota.valor_frete)} />
+            <InfoItem label="IPI" value={formatMoneyOuTraco(nota.valor_ipi)} />
+            <InfoItem label="Valor total" value={formatMoneyOuTraco(nota.valor_total)} />
             <InfoItem label="Filial / empresa" value={nota.empresa} />
             <InfoItem label="Veículo" value={placaLabel} />
             <InfoItem
@@ -165,13 +158,13 @@ export default function NotaDetailModal({
                         {formatUnitPrice(item.valor_unitario)}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        {formatMoney(item.valor_desconto)}
+                        {formatMoneyOuTraco(item.valor_desconto)}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        {formatMoney(item.valor_ipi)}
+                        {formatMoneyOuTraco(item.valor_ipi)}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap font-medium">
-                        {formatMoney(
+                        {formatMoneyOuTraco(
                           item.valor_total != null
                             ? item.valor_total
                             : Number(item.quantidade) *

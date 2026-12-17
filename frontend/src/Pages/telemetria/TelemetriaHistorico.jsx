@@ -700,6 +700,8 @@ export default function TelemetriaHistorico() {
                       <dd className="font-bold tabular-nums text-cyan-950">{formatLitersPerKm(c.value)}</dd>
                       {c.value != null && !c.plausible ? (
                         <p className="text-[10px] leading-tight text-amber-700">Fora da faixa esperada</p>
+                      ) : c.value == null && Number(data?.period_km || 0) > 0 && Number(data?.period_km) < 20 ? (
+                        <p className="text-[10px] leading-tight text-text-secondary">Trajeto curto: consumo não medido</p>
                       ) : null}
                     </div>
                   );

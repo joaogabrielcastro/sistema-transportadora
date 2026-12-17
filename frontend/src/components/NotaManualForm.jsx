@@ -3,6 +3,7 @@ import { Button, Card, FormField, SearchableSelect } from "./ui";
 import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
 import { FIELD_LIMITS } from "../utils/fieldLimits.js";
 import { EMPRESA_FROTA_OPTIONS_OBRIGATORIA } from "../utils/empresasFrota.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 
 function toInputDate(value) {
   if (!value) return "";
@@ -39,7 +40,7 @@ function notaToForm(nota) {
     cnpj_emitente: nota?.cnpj_emitente || "",
     numero: nota?.numero || "",
     serie: nota?.serie || "1",
-    data_emissao: toInputDate(nota?.data_emissao) || new Date().toISOString().split("T")[0],
+    data_emissao: toInputDate(nota?.data_emissao) || hojeBrasilia(),
     data_vencimento: toInputDate(nota?.data_vencimento),
     condicao_pagamento: nota?.condicao_pagamento || "À vista",
     chave_acesso: nota?.chave_acesso || "",

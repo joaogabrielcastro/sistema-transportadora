@@ -5,7 +5,16 @@ import { PLAN_QUOTAS } from "../../utils/planQuotas.js";
  * Retenção do bruto. Estado atual e resumo diário não expiram.
  * O worker roda purgeExpiredTelemetryEvents periodicamente.
  */
-export const RAW_EVENT_RETENTION_DAYS = 90;
+export const RAW_EVENT_RETENTION_DAYS = rawRetentionDaysFromEnv(
+  process.env.TELEMETRY_RAW_RETENTION_DAYS,
+);
+
+/** Padrão 90 dias; aceita de 7 a 730 (TELEMETRY_RAW_RETENTION_DAYS). */
+export function rawRetentionDaysFromEnv(raw) {
+  const n = Number.parseInt(String(raw ?? "").trim(), 10);
+  if (!Number.isFinite(n)) return 90;
+  return Math.min(730, Math.max(7, n));
+}
 
 const PLAN_SEATS = {
   basic: 10,

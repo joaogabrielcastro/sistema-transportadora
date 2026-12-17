@@ -94,7 +94,7 @@ function normalizeForDiff(v) {
 }
 
 /** Campos de dinheiro escondidos de quem não tem viagens.financeiro. */
-const FINANCIAL_KEYS = new Set(["valor", "total_despesas", "custo_por_km", "valor_frete", "lucro", "margem_pct"]);
+const FINANCIAL_KEYS = new Set(["valor", "total_despesas", "custo_por_km", "valor_frete", "lucro", "margem_pct", "diesel", "comissao", "comissao_pct"]);
 
 /**
  * Remove valores financeiros de um registro do histórico quando o usuário não

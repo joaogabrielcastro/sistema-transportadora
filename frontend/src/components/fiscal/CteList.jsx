@@ -8,22 +8,7 @@ import {
   estadoSelecaoTotal,
   idsDe,
 } from "../../utils/fiscalDownload.js";
-
-function fmtMoney(value) {
-  if (value == null || value === "") return "—";
-  return Number(value).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-}
-
-function fmtDate(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime())
-    ? "—"
-    : d.toLocaleDateString("pt-BR");
-}
+import { formatDateOuTraco, formatMoneyOuTraco } from "../../utils/formatters.js";
 
 /** Botão de download individual (PDF/XML); desabilitado quando o path é null. */
 function DownloadCell({ row, formato, onDownload }) {
@@ -181,9 +166,9 @@ export default function CteList({
                 <td className="px-3 py-2.5">
                   {cliente?.razao_social || `#${row.cliente_id}`}
                 </td>
-                <td className="px-3 py-2.5">{fmtMoney(row.valor_frete)}</td>
+                <td className="px-3 py-2.5">{formatMoneyOuTraco(row.valor_frete)}</td>
                 <td className="px-3 py-2.5">
-                  {fmtDate(row.data_emissao || row.criado_em)}
+                  {formatDateOuTraco(row.data_emissao || row.criado_em)}
                 </td>
                 <td className="px-3 py-2.5">
                   <div className="flex gap-2">

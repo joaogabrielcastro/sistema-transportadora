@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { checkFuelDrop } from "./telemetryFuelWatch.js";
+import { syncKmFromTelemetria } from "../KmCaminhaoService.js";
 import prisma from "../../lib/prisma.js";
+import { logger } from "../../utils/logger.js";
 import {
   assertDeviceCredentialAllowed,
   shouldAdvanceCurrentState,
@@ -500,6 +502,19 @@ export async function applyIngestedTelemetryEvent({
       });
     } catch {
       // daily não bloqueia ingestão
+    }
+    // Hodômetro do caminhão atualiza o km do veículo (manutenção, pneus, custo/km).
+    if (odometerKm != null) {
+      try {
+        await syncKmFromTelemetria({
+          tenantId: device.tenant_id,
+          caminhaoId: assignment.caminhao_id,
+          odometroKm: odometerKm,
+          recordedAt: recorded,
+        });
+      } catch (err) {
+        logger.warn("km pela telemetria não atualizado", { err: err?.message });
+      }
     }
     // Queda do nível do tanque com o caminhão parado (possível furto).
     await checkFuelDrop({

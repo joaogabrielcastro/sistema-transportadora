@@ -54,3 +54,15 @@ test("credencial de dispositivo rejeita JWT e API_TOKEN", () => {
     else process.env.API_TOKEN = previous;
   }
 });
+
+test("retenção do bruto: padrão 90 dias e limites 7–730", async () => {
+  const { rawRetentionDaysFromEnv } = await import(
+    "../../src/services/telemetry/telemetryPolicy.js"
+  );
+  assert.equal(rawRetentionDaysFromEnv(undefined), 90);
+  assert.equal(rawRetentionDaysFromEnv(""), 90);
+  assert.equal(rawRetentionDaysFromEnv("abc"), 90);
+  assert.equal(rawRetentionDaysFromEnv("45"), 45);
+  assert.equal(rawRetentionDaysFromEnv("2"), 7);
+  assert.equal(rawRetentionDaysFromEnv("5000"), 730);
+});

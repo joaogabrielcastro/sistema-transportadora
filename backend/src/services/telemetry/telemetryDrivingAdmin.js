@@ -139,6 +139,32 @@ export async function drivingReport(
     };
   });
 
+  // Queda de combustível: mostra o último abastecimento lançado antes dela,
+  // para conferir se foi abastecimento não lançado ou possível furto.
+  const abastecimentos = new Map();
+  const quedas = latest.filter((e) => e.tipo === "fuel_drop" && e.caminhao_id).slice(0, 50);
+  await Promise.all(
+    quedas.map(async (e) => {
+      const g = await prisma.gastos.findFirst({
+        where: {
+          tenant_id: tid,
+          caminhao_id: e.caminhao_id,
+          quantidade_combustivel: { gt: 0 },
+          data_gasto: { lte: e.ocorrido_em },
+        },
+        orderBy: [{ data_gasto: "desc" }, { id: "desc" }],
+        select: { data_gasto: true, quantidade_combustivel: true, valor: true },
+      });
+      if (g) {
+        abastecimentos.set(String(e.id), {
+          data: g.data_gasto,
+          litros: Number(g.quantidade_combustivel),
+          valor: g.valor != null ? Number(g.valor) : null,
+        });
+      }
+    }),
+  );
+
   return {
     from: fromDate.toISOString(),
     to: toDate.toISOString(),
@@ -147,6 +173,7 @@ export async function drivingReport(
     vehicles: vehicles.sort((a, b) => b.behavior_events - a.behavior_events),
     drivers: driversOut.sort((a, b) => b.behavior_events - a.behavior_events),
     events: latest.map((e) => ({
+      ...(e.tipo === "fuel_drop" ? { ultimo_abastecimento: abastecimentos.get(String(e.id)) ?? null } : {}),
       id: String(e.id),
       tipo: e.tipo,
       valor: e.valor != null ? Number(e.valor) : null,

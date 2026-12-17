@@ -12,12 +12,7 @@ import {
   averbacaoProviderLabel,
   averbacaoStatusLabel,
 } from "../../utils/averbacaoLabels.js";
-
-function fmtDate(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString("pt-BR");
-}
+import { formatDateTimeOuTraco } from "../../utils/formatters.js";
 
 function Row({ label, value }) {
   return (
@@ -138,7 +133,7 @@ export default function AverbacaoStatusCard({
         <Row label="Ambiente" value={averbacao.ambiente === "producao" ? "Produção" : "Homologação"} />
         <Row
           label="Data"
-          value={fmtDate(averbacao.averbed_at || averbacao.atualizado_em)}
+          value={formatDateTimeOuTraco(averbacao.averbed_at || averbacao.atualizado_em)}
         />
       </div>
       {falha && averbacao.error_message && detalheAberto && (

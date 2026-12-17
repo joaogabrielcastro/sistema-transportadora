@@ -117,6 +117,8 @@ test.describe("Fiscal CT-e", () => {
     await expect(page.getByRole("button", { name: "Salvar rascunho" })).toBeVisible();
     await expect(page.getByRole("button", { name: "1. Operação" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continuar" })).toBeVisible();
+    await expect(page.getByLabel("Número do CIOT")).toHaveCount(0);
+    await page.getByRole("button", { name: /Mais detalhes \(data, RNTRC, CIOT\)/ }).click();
     await expect(page.getByLabel("Número do CIOT")).toBeVisible();
     await expect(page.getByText("Enviar XML da NF-e (carga)")).toBeVisible();
   });

@@ -8,6 +8,8 @@ import { syncKmFromRegistro } from "../KmCaminhaoService.js";
 import { AuditService } from "../AuditService.js";
 import { ObjectStorage } from "../ObjectStorage.js";
 import { ClienteService } from "../clientes/ClienteService.js";
+import { calcularResultados } from "./viagemResultado.js";
+import { resolveCombustivelTipoId } from "../../utils/tiposGastos.js";
 import {
   VIAGENS_ROOT,
   ensureUploadDirs,
@@ -48,6 +50,7 @@ const viagemInclude = {
   iniciado_por_user: userNome,
   encerrado_por_user: userNome,
   cancelado_por_user: userNome,
+  viagem_trechos: { orderBy: { ordem: "asc" } },
 };
 
 const despesaInclude = {
@@ -72,6 +75,7 @@ const EDITABLE_FIELDS = [
   "carga_peso_kg",
   "valor_frete",
   "frete_vencimento",
+  "comissao_pct",
 ];
 
 const DESPESA_FIELDS = [
@@ -93,9 +97,31 @@ const num = (v) => (v == null ? null : Number(v));
 
 // ——— Apresentação ———
 
-function presentViagem(v, totals, vis) {
+function presentTrecho(t, vis, status) {
+  const hoje = dataLocalBrasil(new Date());
+  const sit = vis.financeiro ? situacaoFrete({ ...t, status }, hoje) : null;
+  return {
+    id: t.id,
+    ordem: t.ordem,
+    origem: t.origem,
+    destino: t.destino,
+    carregado: t.carregado,
+    cliente_nome: t.cliente_nome ?? null,
+    carga_descricao: t.carga_descricao ?? null,
+    carga_peso_kg: num(t.carga_peso_kg),
+    valor_frete: vis.financeiro ? num(t.valor_frete) : null,
+    cliente_id: t.cliente_id ?? null,
+    frete_vencimento: vis.financeiro ? diaIso(t.frete_vencimento) : null,
+    frete_recebido_em: vis.financeiro ? diaIso(t.frete_recebido_em) : null,
+    frete_situacao: sit,
+    dias_atraso: sit === "vencido" ? diasAtraso(t.frete_vencimento, hoje) : null,
+  };
+}
+
+function presentViagem(v, totals, vis, resultados = null) {
   const t = totals?.get(v.id) || { total: 0, qtd: 0 };
   const ind = viagemIndicadores(v, t.total);
+  const res = vis.financeiro ? resultados?.get(v.id) ?? null : null;
   return {
     id: v.id,
     numero: v.numero,
@@ -136,8 +162,12 @@ function presentViagem(v, totals, vis) {
     total_despesas: vis.financeiro ? ind.total_despesas : null,
     custo_por_km: vis.financeiro ? ind.custo_por_km : null,
     valor_frete: vis.financeiro ? ind.valor_frete : null,
-    lucro: vis.financeiro ? ind.lucro : null,
-    margem_pct: vis.financeiro ? ind.margem_pct : null,
+    lucro: vis.financeiro ? (res ? res.lucro : ind.lucro) : null,
+    margem_pct: vis.financeiro ? (res ? res.margem_pct : ind.margem_pct) : null,
+    comissao_pct: vis.financeiro ? num(v.comissao_pct) : null,
+    trechos: (v.viagem_trechos || []).map((tr) => presentTrecho(tr, vis, v.status)),
+    /** Fretes, comissão, diesel pelos km e lucro ou prejuízo (só com acesso financeiro). */
+    resultado: res,
     frete_vencimento: vis.financeiro ? diaIso(v.frete_vencimento) : null,
     frete_recebido_em: vis.financeiro ? diaIso(v.frete_recebido_em) : null,
     frete_situacao: vis.financeiro ? situacaoFrete(v, dataLocalBrasil(new Date())) : null,
@@ -272,6 +302,101 @@ function translateUniqueError(err) {
   return err;
 }
 
+/** Dados de gravação de um trecho (a ordem começa em 1, depois da ida). */
+function trechoData(tenantId, viagemId, t, i) {
+  return {
+    tenant_id: Number(tenantId),
+    viagem_id: Number(viagemId),
+    ordem: i + 1,
+    origem: t.origem,
+    destino: t.destino,
+    carregado: t.carregado !== false,
+    cliente_nome: t.carregado === false ? null : t.cliente_nome ?? null,
+    carga_descricao: t.carregado === false ? null : t.carga_descricao ?? null,
+    carga_peso_kg: t.carregado === false ? null : t.carga_peso_kg ?? null,
+    valor_frete: t.carregado === false ? null : t.valor_frete ?? null,
+  };
+}
+
+function trechoDaViagem(v, trechoId) {
+  const t = (v.viagem_trechos || []).find((tr) => tr.id === Number(trechoId));
+  if (!t) throw httpError("Trecho não encontrado nesta viagem.", 404, "TRECHO_NAO_ENCONTRADO");
+  return t;
+}
+
+const rotuloTrecho = (t) => `${t.origem} → ${t.destino}`;
+
+/** Vencimento padrão do frete: saída + prazo de pagamento do cliente. */
+async function vencimentoPadrao(tx, tenantId, clienteId, saidaEm) {
+  if (!clienteId || !saidaEm) return null;
+  const c = await tx.fiscal_clientes.findFirst({
+    where: { id: Number(clienteId), tenant_id: Number(tenantId) },
+    select: { prazo_pagamento_dias: true },
+  });
+  const prazo = Number(c?.prazo_pagamento_dias);
+  if (!Number.isInteger(prazo) || prazo <= 0) return null;
+  const d = new Date(`${dataLocalBrasil(new Date(saidaEm))}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + prazo);
+  return d;
+}
+
+/**
+ * Grava os trechos da viagem (substitui os anteriores). Cada trecho com frete
+ * vira uma cobrança: liga ao cliente cadastrado, usa o vencimento informado
+ * (ou o prazo do cliente) e mantém o recebimento quando o trecho na mesma
+ * posição continua com o mesmo cliente e o mesmo valor.
+ */
+async function gravarTrechos(tx, tenantId, viagemId, saidaEm, novos, antigos = []) {
+  const data = [];
+  for (let i = 0; i < novos.length; i += 1) {
+    const t = novos[i];
+    const row = trechoData(tenantId, viagemId, t, i);
+    let clienteId = null;
+    if (row.cliente_nome) {
+      const c = await ClienteService.resolverParaViagem(tx, tenantId, { cliente_nome: row.cliente_nome });
+      clienteId = c?.cliente_id ?? null;
+      if (c?.cliente_nome) row.cliente_nome = c.cliente_nome;
+    }
+    const temFrete = Number(row.valor_frete) > 0;
+    const old = antigos[i];
+    const mesmaCobranca =
+      Boolean(old) &&
+      temFrete &&
+      Number(old.valor_frete) === Number(row.valor_frete) &&
+      (old.cliente_nome ?? "").toLocaleLowerCase("pt-BR") === (row.cliente_nome ?? "").toLocaleLowerCase("pt-BR");
+    let venc = t.frete_vencimento !== undefined ? t.frete_vencimento : mesmaCobranca ? old.frete_vencimento : undefined;
+    if (venc === undefined) venc = temFrete ? await vencimentoPadrao(tx, tenantId, clienteId, saidaEm) : null;
+    data.push({
+      ...row,
+      cliente_id: clienteId,
+      frete_vencimento: temFrete ? venc ?? null : null,
+      frete_recebido_em: mesmaCobranca ? old.frete_recebido_em ?? null : null,
+    });
+  }
+  if (data.length) await tx.viagem_trechos.createMany({ data });
+}
+
+/** Resumo legível dos trechos para o histórico ("Iretama → São Francisco (soja) · vazio → Colombo"). */
+function resumoTrechos(list) {
+  if (!list?.length) return "sem trechos";
+  return list
+    .map((t) => {
+      const carga = t.carregado === false ? "vazio" : t.carga_descricao || "carregado";
+      return `${t.origem} → ${t.destino} (${carga})`;
+    })
+    .join(" · ");
+}
+
+/** % de comissão da última viagem do motorista (para não digitar toda vez). */
+async function comissaoPadrao(client, tenantId, motoristaId) {
+  const ultima = await client.viagens.findFirst({
+    where: { tenant_id: Number(tenantId), motorista_id: Number(motoristaId), comissao_pct: { not: null } },
+    orderBy: [{ saida_em: "desc" }, { id: "desc" }],
+    select: { comissao_pct: true },
+  });
+  return ultima?.comissao_pct ?? null;
+}
+
 async function nextNumero(tx, tenantId) {
   // Serializa a numeração por empresa (lock liberado no fim da transação).
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`viagens:${Number(tenantId)}`}))`;
@@ -343,8 +468,9 @@ export class ViagemService {
       prisma.viagens.count({ where }),
     ]);
     const totals = await despesaTotals(prisma, rows.map((r) => r.id));
+    const resultados = vis.financeiro ? await calcularResultados(prisma, rows) : null;
     return {
-      items: rows.map((r) => presentViagem(r, totals, vis)),
+      items: rows.map((r) => presentViagem(r, totals, vis, resultados)),
       total,
       page: q.page,
       limit: q.limit,
@@ -356,7 +482,8 @@ export class ViagemService {
     const vis = viagemVisibility(actor.permissions);
     const v = await loadViagem(prisma, tenantId, id);
     const totals = await despesaTotals(prisma, [v.id]);
-    const out = presentViagem(v, totals, vis);
+    const resultados = vis.financeiro ? await calcularResultados(prisma, [v]) : null;
+    const out = presentViagem(v, totals, vis, resultados);
     out.despesas = vis.despesas ? await this.listDespesas(tenantId, actor, v.id, { skipLoad: true }) : null;
     // Quanto cada categoria custou (somente com acesso financeiro e a despesas).
     if (vis.financeiro && vis.despesas) {
@@ -410,6 +537,8 @@ export class ViagemService {
             carga_peso_kg: body.carga_peso_kg ?? null,
             valor_frete: body.valor_frete ?? null,
             frete_vencimento: body.frete_vencimento ?? null,
+            comissao_pct:
+              body.comissao_pct !== undefined ? body.comissao_pct : await comissaoPadrao(tx, tenantId, motorista.id),
             criado_por: uid,
             iniciado_por: body.iniciar ? uid : null,
             iniciado_em: body.iniciar ? now : null,
@@ -428,8 +557,13 @@ export class ViagemService {
             ...(v.carga_descricao ? { carga_descricao: v.carga_descricao } : {}),
             ...(v.carga_peso_kg != null ? { carga_peso_kg: Number(v.carga_peso_kg) } : {}),
             ...(v.valor_frete != null ? { valor_frete: Number(v.valor_frete) } : {}),
+            ...(v.comissao_pct != null ? { comissao_pct: Number(v.comissao_pct) } : {}),
+            ...(body.trechos?.length ? { trechos: resumoTrechos(body.trechos) } : {}),
           },
         });
+        if (body.trechos?.length) {
+          await gravarTrechos(tx, tenantId, v.id, v.saida_em, body.trechos);
+        }
         if (body.iniciar) await historico(tx, tenantId, v.id, actor, "iniciada");
         if (body.iniciar) await syncKmFromRegistro(caminhao.id, body.km_inicial, { tx, tenantId });
         return v;
@@ -478,6 +612,10 @@ export class ViagemService {
     assertNotFuture(body.chegada_em, "A chegada");
     assertEncerramentoValido(v, body);
     const totals = await despesaTotals(prisma, [v.id]);
+    // Resultado com o km final já informado (diesel pelos km, comissão e trechos).
+    const res = (
+      await calcularResultados(prisma, [{ ...v, km_final: body.km_final, chegada_em: body.chegada_em }])
+    ).get(v.id);
     await prisma.$transaction(async (tx) => {
       const r = await tx.viagens.updateMany({
         where: { id: v.id, tenant_id: Number(tenantId), status: "em_andamento" },
@@ -501,7 +639,9 @@ export class ViagemService {
           duracao_min: ind.duracao_min,
           total_despesas: ind.total_despesas,
           custo_por_km: ind.custo_por_km,
-          ...(ind.valor_frete != null ? { valor_frete: ind.valor_frete, lucro: ind.lucro, margem_pct: ind.margem_pct } : {}),
+          ...(res?.lucro != null
+            ? { valor_frete: res.receita, diesel: res.diesel, comissao: res.comissao, lucro: res.lucro, margem_pct: res.margem_pct }
+            : {}),
           ocorrencias: body.ocorrencias ?? null,
         },
       });
@@ -565,6 +705,17 @@ export class ViagemService {
       }
     }
 
+    // Quem não vê valores recebe os trechos sem frete: mantém o frete gravado.
+    const podeFinanceiro = viagemVisibility(actor.permissions).financeiro;
+    const trechosNovos =
+      changes.trechos === undefined
+        ? undefined
+        : changes.trechos.map((t, i) =>
+            podeFinanceiro ? t : { ...t, valor_frete: v.viagem_trechos?.[i]?.valor_frete ?? null },
+          );
+    if (trechosNovos !== undefined && trechosMudaram(v.viagem_trechos, trechosNovos)) {
+      extra.trechos = { de: resumoTrechos(v.viagem_trechos), para: resumoTrechos(trechosNovos) };
+    }
     const alteracoes = {
       ...diffFields(v, patch, EDITABLE_FIELDS.filter((f) => f !== "caminhao_id" && f !== "motorista_id")),
       ...extra,
@@ -573,6 +724,12 @@ export class ViagemService {
 
     await prisma.$transaction(async (tx) => {
       await tx.viagens.updateMany({ where: { id: v.id, tenant_id: Number(tenantId) }, data: patch });
+      if (extra.trechos) {
+        await tx.viagem_trechos.deleteMany({ where: { viagem_id: v.id } });
+        if (trechosNovos.length) {
+          await gravarTrechos(tx, tenantId, v.id, merged.saida_em, trechosNovos, v.viagem_trechos || []);
+        }
+      }
       await historico(tx, tenantId, v.id, actor, "editada", { alteracoes, motivo });
       if (patch.km_final != null) await syncKmFromRegistro(merged.caminhao_id, patch.km_final, { tx, tenantId });
     });
@@ -654,23 +811,41 @@ export class ViagemService {
   static async aReceber(tenantId, actor, q = {}) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para ver valores de frete.");
     const hoje = dataLocalBrasil(new Date());
+    const tid = Number(tenantId);
     const base = {
-      tenant_id: Number(tenantId),
+      tenant_id: tid,
       status: { not: "cancelada" },
       valor_frete: { gt: 0 },
     };
+    // Trechos de volta com frete: cada um é uma cobrança própria.
+    const baseTrecho = { tenant_id: tid, valor_frete: { gt: 0 }, viagens: { status: { not: "cancelada" } } };
     const where = { ...base, frete_recebido_em: null };
+    const whereTrecho = { ...baseTrecho, frete_recebido_em: null };
     if (q.cliente) {
-      where.cliente_nome = q.cliente === "__sem_cliente__" ? null : { equals: q.cliente, mode: "insensitive" };
+      const filtro = q.cliente === "__sem_cliente__" ? null : { equals: q.cliente, mode: "insensitive" };
+      where.cliente_nome = filtro;
+      whereTrecho.cliente_nome = filtro;
     }
     const inicio30 = new Date(`${hoje}T00:00:00Z`);
     inicio30.setUTCDate(inicio30.getUTCDate() - 30);
 
-    const [rows, recebidos] = await Promise.all([
+    const [viagensAbertas, trechosAbertos, recebidos, recebidosTrechos] = await Promise.all([
       prisma.viagens.findMany({
         where,
         include: { caminhoes: { select: { id: true, placa: true } } },
         orderBy: [{ frete_vencimento: { sort: "asc", nulls: "last" } }, { saida_em: "asc" }],
+        take: 1000,
+      }),
+      prisma.viagem_trechos.findMany({
+        where: whereTrecho,
+        include: {
+          viagens: {
+            select: {
+              id: true, numero: true, status: true, saida_em: true, chegada_em: true,
+              caminhoes: { select: { id: true, placa: true } },
+            },
+          },
+        },
         take: 1000,
       }),
       prisma.viagens.aggregate({
@@ -678,7 +853,37 @@ export class ViagemService {
         _sum: { valor_frete: true },
         _count: true,
       }),
+      prisma.viagem_trechos.aggregate({
+        where: { ...baseTrecho, frete_recebido_em: { gte: inicio30 } },
+        _sum: { valor_frete: true },
+        _count: true,
+      }),
     ]);
+
+    const rows = [
+      ...viagensAbertas.map((v) => ({ ...v, _chave: `v${v.id}`, _trecho: null })),
+      ...trechosAbertos.map((t) => ({
+        id: t.viagens.id,
+        numero: t.viagens.numero,
+        status: t.viagens.status,
+        saida_em: t.viagens.saida_em,
+        chegada_em: t.viagens.chegada_em,
+        caminhoes: t.viagens.caminhoes,
+        cliente_nome: t.cliente_nome,
+        origem: t.origem,
+        destino: t.destino,
+        valor_frete: t.valor_frete,
+        frete_vencimento: t.frete_vencimento,
+        frete_recebido_em: t.frete_recebido_em,
+        _chave: `t${t.id}`,
+        _trecho: { id: t.id, ordem: t.ordem },
+      })),
+    ].sort((a, b) => {
+      const va = diaIso(a.frete_vencimento);
+      const vb = diaIso(b.frete_vencimento);
+      if (va !== vb) return !va ? 1 : !vb ? -1 : va < vb ? -1 : 1;
+      return new Date(a.saida_em) - new Date(b.saida_em);
+    });
 
     const totais = { a_receber: 0, vencido: 0, a_vencer: 0, sem_vencimento: 0, qtd: 0, qtd_vencidas: 0 };
     const porCliente = new Map();
@@ -720,6 +925,9 @@ export class ViagemService {
       if (!(q.situacao && q.situacao !== sit)) {
         viagens.push({
           id: v.id,
+          chave: v._chave,
+          trecho_id: v._trecho?.id ?? null,
+          trecho_ordem: v._trecho?.ordem ?? null,
           numero: v.numero,
           status: v.status,
           cliente_nome: nome,
@@ -745,46 +953,61 @@ export class ViagemService {
     return {
       hoje,
       totais,
-      recebido_30d: { valor: round(Number(recebidos._sum.valor_frete ?? 0)), qtd: recebidos._count },
+      recebido_30d: {
+        valor: round(Number(recebidos._sum.valor_frete ?? 0) + Number(recebidosTrechos._sum.valor_frete ?? 0)),
+        qtd: recebidos._count + recebidosTrechos._count,
+      },
       clientes,
       viagens,
     };
   }
 
-  /** Marca o frete da viagem como recebido. */
-  static async registrarRecebimento(tenantId, actor, id, { recebido_em }) {
+  /** Marca o frete da viagem (ou de um trecho de volta) como recebido. */
+  static async registrarRecebimento(tenantId, actor, id, { recebido_em }, trechoId = null) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para registrar recebimento de frete.");
     const v = await loadViagem(prisma, tenantId, id);
     if (v.status === "cancelada") throw httpError("Viagem cancelada não tem frete a receber.", 409, "VIAGEM_STATUS");
-    if (!(Number(v.valor_frete) > 0)) {
+    const alvo = trechoId ? trechoDaViagem(v, trechoId) : v;
+    if (!(Number(alvo.valor_frete) > 0)) {
       throw httpError("Informe o valor do frete antes de registrar o recebimento.", 400, "FRETE_SEM_VALOR");
     }
     assertNotFuture(recebido_em, "A data de recebimento");
     const dia = diaIso(recebido_em);
     await prisma.$transaction(async (tx) => {
-      await tx.viagens.updateMany({
-        where: { id: v.id, tenant_id: Number(tenantId) },
-        data: { frete_recebido_em: new Date(`${dia}T00:00:00Z`) },
-      });
+      const data = { frete_recebido_em: new Date(`${dia}T00:00:00Z`) };
+      if (trechoId) {
+        await tx.viagem_trechos.updateMany({ where: { id: alvo.id, viagem_id: v.id, tenant_id: Number(tenantId) }, data });
+      } else {
+        await tx.viagens.updateMany({ where: { id: v.id, tenant_id: Number(tenantId) }, data });
+      }
       await historico(tx, tenantId, v.id, actor, "frete_recebido", {
-        alteracoes: { frete_recebido_em: { de: diaIso(v.frete_recebido_em), para: dia } },
+        alteracoes: {
+          ...(trechoId ? { trecho: rotuloTrecho(alvo) } : {}),
+          frete_recebido_em: { de: diaIso(alvo.frete_recebido_em), para: dia },
+        },
       });
     });
     return this.get(tenantId, actor, v.id);
   }
 
   /** Desfaz um recebimento lançado por engano. */
-  static async desfazerRecebimento(tenantId, actor, id, { motivo }) {
+  static async desfazerRecebimento(tenantId, actor, id, { motivo }, trechoId = null) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para alterar recebimento de frete.");
     const v = await loadViagem(prisma, tenantId, id);
-    if (!v.frete_recebido_em) throw httpError("O frete desta viagem não está marcado como recebido.", 409, "FRETE_NAO_RECEBIDO");
+    const alvo = trechoId ? trechoDaViagem(v, trechoId) : v;
+    if (!alvo.frete_recebido_em) throw httpError("O frete desta viagem não está marcado como recebido.", 409, "FRETE_NAO_RECEBIDO");
     await prisma.$transaction(async (tx) => {
-      await tx.viagens.updateMany({
-        where: { id: v.id, tenant_id: Number(tenantId) },
-        data: { frete_recebido_em: null },
-      });
+      const data = { frete_recebido_em: null };
+      if (trechoId) {
+        await tx.viagem_trechos.updateMany({ where: { id: alvo.id, viagem_id: v.id, tenant_id: Number(tenantId) }, data });
+      } else {
+        await tx.viagens.updateMany({ where: { id: v.id, tenant_id: Number(tenantId) }, data });
+      }
       await historico(tx, tenantId, v.id, actor, "recebimento_desfeito", {
-        alteracoes: { frete_recebido_em: { de: diaIso(v.frete_recebido_em), para: null } },
+        alteracoes: {
+          ...(trechoId ? { trecho: rotuloTrecho(alvo) } : {}),
+          frete_recebido_em: { de: diaIso(alvo.frete_recebido_em), para: null },
+        },
         motivo,
       });
     });
@@ -970,7 +1193,18 @@ export class ViagemService {
       }),
       prisma.viagens.findMany({
         where: { ...scope, status: "finalizada", chegada_em: { gte: de, lte: ate } },
-        select: { id: true, km_inicial: true, km_final: true, ocorrencias: true, saida_em: true, chegada_em: true, valor_frete: true },
+        select: {
+          id: true,
+          caminhao_id: true,
+          status: true,
+          km_inicial: true,
+          km_final: true,
+          ocorrencias: true,
+          saida_em: true,
+          chegada_em: true,
+          valor_frete: true,
+          comissao_pct: true,
+        },
         take: 10_000,
       }),
       prisma.viagens.count({ where: { ...scope, status: "planejada" } }),
@@ -988,6 +1222,7 @@ export class ViagemService {
     const kmPercorrido = finalizadas.reduce((s, v) => s + Math.max(0, (v.km_final ?? v.km_inicial) - v.km_inicial), 0);
     const comOcorrencias = finalizadas.filter((v) => v.ocorrencias && v.ocorrencias.trim()).length;
     const andamentoTotals = await despesaTotals(prisma, andamento.map((v) => v.id));
+    const andamentoResultados = vis.financeiro ? await calcularResultados(prisma, andamento) : null;
 
     const out = {
       periodo: { de, ate },
@@ -997,7 +1232,7 @@ export class ViagemService {
       canceladas,
       com_ocorrencias: comOcorrencias,
       km_percorrido: kmPercorrido,
-      caminhoes_em_viagem: andamento.map((v) => presentViagem(v, andamentoTotals, vis)),
+      caminhoes_em_viagem: andamento.map((v) => presentViagem(v, andamentoTotals, vis, andamentoResultados)),
       ultimas_operacoes: recentes
         .map((r) => ({
           ...presentHistorico(r, vis),
@@ -1026,16 +1261,17 @@ export class ViagemService {
       out.total_despesas = Math.round(Number(noPeriodo._sum.valor || 0) * 100) / 100;
       const custoFinalizadas = Number(dasFinalizadas._sum.valor || 0);
       out.custo_por_km = kmPercorrido > 0 ? Math.round((custoFinalizadas / kmPercorrido) * 1000) / 1000 : null;
-      // Lucro do período: só viagens finalizadas com frete informado.
-      const comFrete = finalizadas.filter((v) => v.valor_frete != null);
+      // Lucro do período: viagens finalizadas com frete (fretes − comissão − despesas − diesel pelos km).
+      const resultados = await calcularResultados(prisma, finalizadas);
+      const comFrete = finalizadas.map((v) => resultados.get(v.id)).filter((r) => r?.lucro != null);
       out.viagens_com_frete = comFrete.length;
       if (comFrete.length) {
-        const fin = await despesaTotals(prisma, comFrete.map((v) => v.id));
-        const receita = comFrete.reduce((acc, v) => acc + Number(v.valor_frete), 0);
-        const custo = comFrete.reduce((acc, v) => acc + (fin.get(v.id)?.total || 0), 0);
+        const receita = comFrete.reduce((acc, r) => acc + r.receita, 0);
+        const lucro = comFrete.reduce((acc, r) => acc + r.lucro, 0);
         out.receita_frete = Math.round(receita * 100) / 100;
-        out.lucro = Math.round((receita - custo) * 100) / 100;
-        out.margem_pct = receita > 0 ? Math.round(((receita - custo) / receita) * 1000) / 10 : null;
+        out.lucro = Math.round(lucro * 100) / 100;
+        out.margem_pct = receita > 0 ? Math.round((lucro / receita) * 1000) / 10 : null;
+        out.viagens_com_prejuizo = comFrete.filter((r) => r.lucro < 0).length;
       }
     }
     return out;
@@ -1058,9 +1294,14 @@ export class ViagemService {
       where,
       select: {
         id: true,
+        numero: true,
+        status: true,
         caminhao_id: true,
         motorista_id: true,
         motorista_nome: true,
+        origem: true,
+        destino: true,
+        comissao_pct: true,
         km_inicial: true,
         km_final: true,
         saida_em: true,
@@ -1074,6 +1315,7 @@ export class ViagemService {
       take: 20_000,
     });
     const totals = vis.financeiro ? await despesaTotals(prisma, viagens.map((v) => v.id)) : new Map();
+    const resultados = vis.financeiro ? await calcularResultados(prisma, viagens) : new Map();
     const group = (keyFn, labelFn) => {
       const m = new Map();
       for (const v of viagens) {
@@ -1089,6 +1331,7 @@ export class ViagemService {
           frete: 0,
           despesas_com_frete: 0,
           viagens_com_frete: 0,
+          viagens_com_prejuizo: 0,
         };
         row.viagens += 1;
         row.km += Math.max(0, (v.km_final ?? v.km_inicial) - v.km_inicial);
@@ -1096,15 +1339,18 @@ export class ViagemService {
         if (v.ocorrencias && v.ocorrencias.trim()) row.ocorrencias += 1;
         const desp = totals.get(v.id)?.total || 0;
         row.total_despesas += desp;
-        if (v.valor_frete != null) {
-          row.frete += Number(v.valor_frete);
-          row.despesas_com_frete += desp;
+        const res = resultados.get(v.id);
+        if (res?.lucro != null) {
+          // Custo da viagem no lucro: comissão + despesas sem diesel + diesel pelos km.
+          row.frete += res.receita;
+          row.despesas_com_frete += res.custo_total;
           row.viagens_com_frete += 1;
+          if (res.lucro < 0) row.viagens_com_prejuizo += 1;
         }
         m.set(k, row);
       }
       return [...m.values()]
-        .map(({ frete, despesas_com_frete: despFrete, viagens_com_frete: comFrete, ...r }) => {
+        .map(({ frete, despesas_com_frete: despFrete, viagens_com_frete: comFrete, viagens_com_prejuizo: comPrejuizo, ...r }) => {
           const temFrete = vis.financeiro && comFrete > 0;
           const lucro = temFrete ? Math.round((frete - despFrete) * 100) / 100 : null;
           return {
@@ -1114,6 +1360,7 @@ export class ViagemService {
             custo_por_km: vis.financeiro && r.km > 0 ? Math.round((r.total_despesas / r.km) * 1000) / 1000 : null,
             viagens_com_frete: vis.financeiro ? comFrete : null,
             frete: temFrete ? Math.round(frete * 100) / 100 : null,
+            viagens_com_prejuizo: vis.financeiro ? comPrejuizo : null,
             lucro,
             margem_pct: temFrete && frete > 0 ? Math.round((lucro / frete) * 1000) / 10 : null,
           };
@@ -1130,7 +1377,88 @@ export class ViagemService {
         (v) => v.cliente_nome?.trim() || "Sem cliente informado",
       ),
       por_categoria: null,
+      viagens: null,
     };
+    if (vis.financeiro) {
+      // Cada viagem com o resultado, da que mais deu prejuízo para a que mais deu lucro.
+      out.viagens = viagens
+        .map((v) => {
+          const res = resultados.get(v.id);
+          return {
+            id: v.id,
+            numero: v.numero,
+            placa: v.caminhoes?.placa ?? null,
+            caminhao_id: v.caminhao_id,
+            motorista: v.motoristas?.nome ?? v.motorista_nome ?? null,
+            origem: v.origem,
+            destino: v.destino,
+            cliente_nome: v.cliente_nome ?? null,
+            chegada_em: v.chegada_em,
+            km: Math.max(0, (v.km_final ?? v.km_inicial) - v.km_inicial),
+            receita: res?.receita ?? null,
+            comissao: res?.comissao ?? 0,
+            diesel: res?.diesel ?? 0,
+            diesel_metodo: res?.diesel_metodo ?? null,
+            despesas_sem_diesel: res?.despesas_sem_diesel ?? 0,
+            lucro: res?.lucro ?? null,
+            margem_pct: res?.margem_pct ?? null,
+          };
+        })
+        .sort((a, b) => (a.lucro ?? Infinity) - (b.lucro ?? Infinity));
+
+      // Resultado do caminhão no período, com o dinheiro que de fato saiu:
+      //   lucro das viagens
+      //   − custos fora das viagens (manutenção, pneus, seguro…; sem o diesel)
+      //   − ajuste do diesel (diesel abastecido no período − diesel atribuído às viagens pelos km),
+      //     que cobre os km rodados sem viagem e a diferença entre a média e o real.
+      const caminhoes = out.por_caminhao.map((r) => r.id);
+      if (caminhoes.length) {
+        const combustivelId = await resolveCombustivelTipoId();
+        const periodo = {
+          gte: new Date(`${dataLocalBrasil(de)}T00:00:00Z`),
+          lte: new Date(`${dataLocalBrasil(ate)}T00:00:00Z`),
+        };
+        const [fixos, diesel] = await Promise.all([
+          prisma.gastos.groupBy({
+            by: ["caminhao_id"],
+            where: {
+              tenant_id: tid,
+              caminhao_id: { in: caminhoes },
+              viagem_id: null,
+              data_gasto: periodo,
+              ...(combustivelId != null ? { NOT: { tipo_gasto_id: combustivelId } } : {}),
+            },
+            _sum: { valor: true },
+          }),
+          combustivelId != null
+            ? prisma.gastos.groupBy({
+                by: ["caminhao_id"],
+                where: { tenant_id: tid, caminhao_id: { in: caminhoes }, tipo_gasto_id: combustivelId, data_gasto: periodo },
+                _sum: { valor: true, quantidade_combustivel: true },
+              })
+            : Promise.resolve([]),
+        ]);
+        const fixosPor = new Map(fixos.map((f) => [f.caminhao_id, Number(f._sum.valor || 0)]));
+        const dieselPor = new Map(diesel.map((f) => [f.caminhao_id, Number(f._sum.valor || 0)]));
+        const alocadoPor = new Map();
+        for (const v of viagens) {
+          const res = resultados.get(v.id);
+          if (res?.lucro == null) continue;
+          alocadoPor.set(v.caminhao_id, (alocadoPor.get(v.caminhao_id) || 0) + res.diesel);
+        }
+        const r2 = (n) => Math.round(n * 100) / 100;
+        for (const row of out.por_caminhao) {
+          const custos = r2(fixosPor.get(row.id) || 0);
+          const dieselReal = r2(dieselPor.get(row.id) || 0);
+          const dieselViagens = r2(alocadoPor.get(row.id) || 0);
+          row.custos_fora_viagem = custos;
+          row.diesel_periodo = dieselReal;
+          row.diesel_viagens = dieselViagens;
+          row.diesel_ajuste = r2(dieselReal - dieselViagens);
+          row.resultado_periodo = row.lucro != null ? r2(row.lucro - custos - row.diesel_ajuste) : null;
+        }
+      }
+    }
     if (vis.financeiro && viagens.length) {
       const rows = await prisma.gastos.groupBy({
         by: ["tipo_gasto_id"],
@@ -1173,8 +1501,29 @@ function presentHistorico(r, vis) {
 }
 
 /** Só quem vê valores pode informar ou mudar o frete. */
+/** Compara os trechos campo a campo (o resumo não mostra peso nem frete). */
+function trechosMudaram(antes = [], depois = []) {
+  if (antes.length !== depois.length) return true;
+  const n = (x) => (x == null || x === "" ? null : Number(x));
+  return depois.some((d, i) => {
+    const a = trechoData(0, 0, d, i);
+    const b = antes[i];
+    return (
+      a.origem !== b.origem ||
+      a.destino !== b.destino ||
+      a.carregado !== b.carregado ||
+      (a.cliente_nome ?? null) !== (b.cliente_nome ?? null) ||
+      (a.carga_descricao ?? null) !== (b.carga_descricao ?? null) ||
+      n(a.carga_peso_kg) !== n(b.carga_peso_kg) ||
+      n(a.valor_frete) !== n(b.valor_frete) ||
+      (d.frete_vencimento !== undefined && diaIso(d.frete_vencimento) !== diaIso(b.frete_vencimento))
+    );
+  });
+}
+
 function assertFretePermitido(actor, body) {
-  if (body?.valor_frete !== undefined || body?.frete_vencimento !== undefined) {
+  const freteTrecho = Array.isArray(body?.trechos) && body.trechos.some((t) => t.valor_frete != null);
+  if (body?.valor_frete !== undefined || body?.frete_vencimento !== undefined || body?.comissao_pct !== undefined || freteTrecho) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para informar o valor do frete.");
   }
 }

@@ -373,8 +373,9 @@ test("viagens: fretes a receber por cliente, recebimento e liberação por plano
   const A = await setupTenant(stamp, "r");
   try {
     const H = A.auth.authHeader;
+    // Dia no horário de Brasília (o sistema conta atraso pelo dia local).
     const dia = (delta) => {
-      const d = new Date(Date.now() + delta * 86_400_000);
+      const d = new Date(Date.now() + delta * 86_400_000 - 3 * 3_600_000);
       return d.toISOString().slice(0, 10);
     };
     const nova = (extra) =>
@@ -446,6 +447,212 @@ test("viagens: fretes a receber por cliente, recebimento e liberação por plano
     assert.equal(pro.body.feature, "fretes_receber");
     await prisma.tenants.update({ where: { id: A.tid }, data: { plan: "complete" } });
     assert.equal((await request(app).get("/api/viagens/a-receber").set(H)).status, 200);
+  } finally {
+    await cleanupTenant(A.tid);
+  }
+});
+
+test("viagens: ida e volta, comissão, diesel pelos km e resultado por caminhão", { skip }, async () => {
+  const stamp = Date.now().toString(36);
+  const A = await setupTenant(stamp, "r");
+  try {
+    const combustivel = await tipoGasto("Combustível");
+    const pedagio = await tipoGasto("Pedágio");
+    const manutencao = await tipoGasto("Manutenção");
+    const H = A.auth.authHeader;
+    const dia = (n) => new Date(Date.now() - n * 86_400_000);
+
+    // Abastecimentos do caminhão (fora da viagem) para a média: 1.000 km com R$ 2.500 depois do primeiro.
+    for (const [d, km, valor] of [[20, 10000, 3000], [15, 10500, 1200], [10, 11000, 1300]]) {
+      await prisma.gastos.create({
+        data: {
+          tenant_id: A.tid, caminhao_id: A.caminhao.id, tipo_gasto_id: combustivel.id, valor,
+          data_gasto: new Date(dia(d).toISOString().slice(0, 10)), km_registro: km, quantidade_combustivel: valor / 6,
+        },
+      });
+    }
+    // Manutenção do mês: custo do caminhão fora das viagens.
+    await prisma.gastos.create({
+      data: { tenant_id: A.tid, caminhao_id: A.caminhao.id, tipo_gasto_id: manutencao.id, valor: 700, data_gasto: new Date(dia(3).toISOString().slice(0, 10)) },
+    });
+
+    const criada = await request(app).post("/api/viagens").set(H).send({
+      caminhao_id: A.caminhao.id, motorista_id: A.motorista.id, saida_em: dia(6),
+      origem: "Colombo - PR", destino: "Maringá - PR", km_inicial: 11000,
+      cliente_nome: "Irmãos Bortolato", carga_descricao: "Cal hidratado", carga_peso_kg: 43160, valor_frete: 4460,
+      comissao_pct: 14,
+      trechos: [
+        { origem: "Iretama - PR", destino: "São Francisco do Sul - SC", cliente_nome: "Tindiana Logística", carga_descricao: "Soja", carga_peso_kg: 39360, valor_frete: 6796.38 },
+        { origem: "São Francisco do Sul - SC", destino: "Colombo - PR", carregado: false, valor_frete: 999 },
+      ],
+    });
+    assert.equal(criada.status, 201, criada.body?.error);
+    const v = criada.body.data;
+    assert.equal(v.trechos.length, 2);
+    assert.equal(v.trechos[0].carga_peso_kg, 39360);
+    assert.equal(v.trechos[1].carregado, false);
+    assert.equal(v.trechos[1].valor_frete, null, "trecho vazio não tem frete");
+    assert.equal(v.comissao_pct, 14);
+
+    await request(app).post(`/api/viagens/${v.id}/despesas`).set(H).send({
+      tipo_gasto_id: pedagio.id, descricao: "Pedágio", valor: 400, registrado_em: dia(5),
+    }).expect(201);
+    await request(app).post(`/api/viagens/${v.id}/despesas`).set(H).send({
+      tipo_gasto_id: combustivel.id, descricao: "Diesel no posto", valor: 3000, registrado_em: dia(5),
+    }).expect(201);
+
+    const fim = await request(app).post(`/api/viagens/${v.id}/encerrar`).set(H).send({ chegada_em: dia(2), km_final: 12200 });
+    assert.equal(fim.status, 200, fim.body?.error);
+    const r = fim.body.data.resultado;
+    assert.equal(r.receita, 11256.38);
+    assert.equal(r.comissao, 1575.89);
+    assert.equal(r.diesel_metodo, "km");
+    assert.equal(r.diesel_custo_km, 2.5);
+    assert.equal(r.diesel, 3000, "1.200 km × R$ 2,50");
+    assert.equal(r.diesel_lancado, 3000);
+    assert.equal(r.despesas_sem_diesel, 400);
+    assert.equal(r.lucro, 11256.38 - 1575.89 - 400 - 3000);
+    assert.equal(fim.body.data.lucro, r.lucro);
+    const histFim = await request(app).get(`/api/viagens/${v.id}/historico`).set(H);
+    const enc = histFim.body.data.find((h) => h.acao === "encerrada").alteracoes;
+    assert.equal(enc.lucro, r.lucro, "histórico do encerramento usa o resultado novo");
+    assert.equal(enc.comissao, r.comissao);
+    assert.equal(enc.diesel, r.diesel);
+
+    // Edição dos trechos fica no histórico; operador sem valores não apaga o frete da volta.
+    const operador = await userWith(A.auth, stamp, "rop", "operator", [
+      "viagens.read", "viagens.create", "viagens.start", "viagens.finish", "viagens.edit", "viagens.despesas.read",
+    ]);
+    const visto = await request(app).get(`/api/viagens/${v.id}`).set(operador.authHeader);
+    assert.equal(visto.body.data.resultado, null);
+    assert.equal(visto.body.data.trechos[0].valor_frete, null);
+    const trechosOp = visto.body.data.trechos.map((t) => ({
+      origem: t.origem, destino: t.destino, carregado: t.carregado, cliente_nome: t.cliente_nome,
+      carga_descricao: t.carga_descricao === "Soja" ? "Soja em grão" : t.carga_descricao,
+      carga_peso_kg: t.carga_peso_kg, valor_frete: t.valor_frete,
+    }));
+    const edOp = await request(app).patch(`/api/viagens/${v.id}`).set(operador.authHeader).send({ trechos: trechosOp, motivo: "Ajuste da carga" });
+    assert.equal(edOp.status, 200, edOp.body?.error);
+    const depois = await request(app).get(`/api/viagens/${v.id}`).set(H);
+    assert.equal(depois.body.data.trechos[0].carga_descricao, "Soja em grão");
+    assert.equal(depois.body.data.trechos[0].valor_frete, 6796.38, "frete da volta mantido");
+    const hist = await request(app).get(`/api/viagens/${v.id}/historico`).set(H);
+    assert.ok(hist.body.data.some((h) => h.alteracoes?.trechos), "troca de trechos no histórico");
+
+    // Nova viagem do mesmo motorista herda a comissão.
+    const nova = await request(app).post("/api/viagens").set(H).send({
+      caminhao_id: A.caminhao.id, motorista_id: A.motorista.id, saida_em: dia(1), origem: "Colombo - PR", destino: "Curitiba - PR", km_inicial: 12200, iniciar: false,
+    });
+    assert.equal(nova.status, 201, nova.body?.error);
+    assert.equal(nova.body.data.comissao_pct, 14);
+
+    // Relatório: resultado da viagem e do caminhão com a manutenção do período.
+    const rel = await request(app).get("/api/viagens/relatorio").query({ de: dia(30).toISOString(), ate: new Date().toISOString() }).set(H);
+    assert.equal(rel.status, 200, rel.body?.error);
+    const cam = rel.body.data.por_caminhao[0];
+    assert.equal(cam.lucro, r.lucro);
+    assert.equal(cam.custos_fora_viagem, 700, "abastecimentos fora da viagem não contam como custo fixo");
+    // Diesel abastecido no período (3 abastecimentos + o da viagem) − diesel atribuído à viagem pelos km.
+    assert.equal(cam.diesel_periodo, 3000 + 1200 + 1300 + 3000);
+    assert.equal(cam.diesel_viagens, 3000);
+    assert.equal(cam.diesel_ajuste, 5500);
+    assert.equal(cam.resultado_periodo, Math.round((r.lucro - 700 - 5500) * 100) / 100);
+    assert.equal(rel.body.data.viagens.length, 1);
+    assert.equal(rel.body.data.viagens[0].lucro, r.lucro);
+  } finally {
+    await cleanupTenant(A.tid);
+  }
+});
+
+test("viagens: frete dos trechos de volta em fretes a receber e no cliente", { skip }, async () => {
+  const stamp = Date.now().toString(36);
+  const A = await setupTenant(stamp, "t");
+  try {
+    const H = A.auth.authHeader;
+    const cli = await prisma.fiscal_clientes.create({
+      data: { tenant_id: A.tid, razao_social: "Tindiana Logística", prazo_pagamento_dias: 30 },
+    });
+    const saida = new Date(Date.now() - 2 * 86_400_000);
+    const diaSaida = new Date(saida.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+    const mais30 = new Date(`${diaSaida}T00:00:00Z`);
+    mais30.setUTCDate(mais30.getUTCDate() + 30);
+    const venc30 = mais30.toISOString().slice(0, 10);
+
+    const criada = await request(app).post("/api/viagens").set(H).send({
+      caminhao_id: A.caminhao.id, motorista_id: A.motorista.id, saida_em: saida,
+      origem: "Colombo - PR", destino: "Maringá - PR", km_inicial: 1000, iniciar: true,
+      cliente_nome: "Irmãos Bortolato", valor_frete: 4460,
+      trechos: [
+        { origem: "Iretama - PR", destino: "São Francisco do Sul - SC", cliente_nome: "tindiana logística", carga_descricao: "Soja", valor_frete: 6796.38 },
+        { origem: "São Francisco do Sul - SC", destino: "Colombo - PR", carregado: false },
+      ],
+    });
+    assert.equal(criada.status, 201, criada.body?.error);
+    const v = criada.body.data;
+    const volta = v.trechos[0];
+    assert.equal(volta.cliente_id, cli.id, "liga ao cliente cadastrado pelo nome");
+    assert.equal(volta.cliente_nome, "Tindiana Logística");
+    assert.equal(volta.frete_vencimento, venc30, "vencimento pelo prazo do cliente");
+    assert.equal(volta.frete_situacao, "a_vencer");
+    assert.equal(v.trechos[1].frete_situacao, null, "trecho vazio não cobra");
+
+    let r = await request(app).get("/api/viagens/a-receber").set(H);
+    assert.equal(r.status, 200, r.body?.error);
+    assert.equal(r.body.data.totais.a_receber, 11256.38);
+    const item = r.body.data.viagens.find((x) => x.trecho_id === volta.id);
+    assert.ok(item, "trecho aparece como cobrança");
+    assert.equal(item.id, v.id);
+    assert.equal(item.origem, "Iretama - PR");
+    assert.equal(item.valor_frete, 6796.38);
+    assert.ok(r.body.data.clientes.some((c) => c.cliente === "Tindiana Logística" && c.total === 6796.38));
+
+    const det = await request(app).get(`/api/clientes/${cli.id}`).set(H);
+    assert.equal(det.status, 200, det.body?.error);
+    assert.equal(det.body.data.em_aberto, 6796.38, "saldo do cliente soma o trecho");
+
+    // Recebimento do trecho.
+    const rec = await request(app).post(`/api/viagens/${v.id}/trechos/${volta.id}/recebimento`).set(H).send({ recebido_em: diaSaida });
+    assert.equal(rec.status, 200, rec.body?.error);
+    assert.equal(rec.body.data.trechos[0].frete_situacao, "recebido");
+    assert.equal(rec.body.data.frete_situacao, "sem_vencimento", "frete da ida continua em aberto");
+    r = await request(app).get("/api/viagens/a-receber").set(H);
+    assert.equal(r.body.data.totais.a_receber, 4460);
+    assert.equal(r.body.data.recebido_30d.valor, 6796.38);
+    const outro = await request(app).post(`/api/viagens/${v.id}/trechos/999999/recebimento`).set(H).send({ recebido_em: diaSaida });
+    assert.equal(outro.status, 404);
+
+    // Editar a carga mantém o recebimento; mudar o valor reabre a cobrança.
+    const payload = (trs) => trs.map((t) => ({
+      origem: t.origem, destino: t.destino, carregado: t.carregado, cliente_nome: t.cliente_nome,
+      carga_descricao: t.carga_descricao, carga_peso_kg: t.carga_peso_kg, valor_frete: t.valor_frete,
+    }));
+    const trs = payload(rec.body.data.trechos);
+    trs[0].carga_descricao = "Soja em grão";
+    let ed = await request(app).patch(`/api/viagens/${v.id}`).set(H).send({ trechos: trs, motivo: "Ajuste" });
+    assert.equal(ed.status, 200, ed.body?.error);
+    assert.equal(ed.body.data.trechos[0].frete_situacao, "recebido");
+    assert.equal(ed.body.data.trechos[0].frete_vencimento, venc30);
+    trs[0].valor_frete = 7000;
+    ed = await request(app).patch(`/api/viagens/${v.id}`).set(H).send({ trechos: trs, motivo: "Frete renegociado" });
+    assert.equal(ed.status, 200, ed.body?.error);
+    assert.equal(ed.body.data.trechos[0].frete_situacao, "a_vencer", "valor novo reabre a cobrança");
+
+    const desfazSem = await request(app).delete(`/api/viagens/${v.id}/trechos/${ed.body.data.trechos[0].id}/recebimento`).set(H).send({ motivo: "Engano" });
+    assert.equal(desfazSem.status, 409);
+
+    // Outra empresa não enxerga o trecho.
+    const B = await setupTenant(stamp, "tb");
+    try {
+      const fora = await request(app).post(`/api/viagens/${v.id}/trechos/${ed.body.data.trechos[0].id}/recebimento`).set(B.auth.authHeader).send({ recebido_em: diaSaida });
+      assert.equal(fora.status, 404);
+    } finally {
+      await cleanupTenant(B.tid);
+    }
+
+    // Viagem cancelada sai da cobrança, inclusive o trecho.
+    await prisma.viagens.update({ where: { id: v.id }, data: { status: "cancelada" } });
+    r = await request(app).get("/api/viagens/a-receber").set(H);
+    assert.equal(r.body.data.totais.a_receber, 0);
   } finally {
     await cleanupTenant(A.tid);
   }

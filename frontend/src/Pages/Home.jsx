@@ -16,6 +16,10 @@ import EmptyState from "../components/EmptyState.jsx";
 import OnboardingBanner from "../components/OnboardingBanner.jsx";
 import PlanQuotaBanner from "../components/PlanQuotaBanner.jsx";
 import OpsAlertsPanel from "../components/dashboard/OpsAlertsPanel.jsx";
+import { DisponibilidadeFrotaCard } from "../components/paradas/Paradas.jsx";
+import { useViagensRelatorioQuery, useViagensResumoQuery } from "../hooks/queries/useViagensQueries.js";
+import { periodoMes } from "../utils/viagens.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 import ModulosOperacao from "../components/dashboard/ModulosOperacao.jsx";
 import { quickActionsFor } from "../components/layout/quickActions.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -104,11 +108,67 @@ function FleetNowCard({ rows, loading }) {
   );
 }
 
+
+/**
+ * Caminhões no prejuízo no mês: lucro das viagens − custos fora delas
+ * (manutenção, pneus, seguro…). Só aparece quando há algum no vermelho.
+ */
+function CaminhoesPrejuizo() {
+  const mes = hojeBrasilia().slice(0, 7);
+  const params = useMemo(() => periodoMes(mes), [mes]);
+  const { data } = useViagensRelatorioQuery(params);
+  const negativos = (data?.por_caminhao || [])
+    .filter((r) => r.resultado_periodo != null && r.resultado_periodo < 0)
+    .sort((a, b) => a.resultado_periodo - b.resultado_periodo);
+  if (!negativos.length) return null;
+  return (
+    <Link
+      to="/viagens?aba=relatorio"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 hover:bg-red-100"
+    >
+      <span className="font-semibold">
+        {negativos.length === 1 ? "1 caminhão no prejuízo" : `${negativos.length} caminhões no prejuízo`} este mês:
+      </span>
+      {negativos.slice(0, 4).map((r) => (
+        <span key={String(r.id)} className="tabular-nums">
+          <span className="font-mono font-semibold">{r.nome}</span> {formatCurrency(r.resultado_periodo)}
+        </span>
+      ))}
+      {negativos.length > 4 ? <span>e mais {negativos.length - 4}</span> : null}
+      <span className="ml-auto font-medium">Ver relatório →</span>
+    </Link>
+  );
+}
+
+/** Lucro das viagens finalizadas no mês (fretes − comissão − despesas − diesel). */
+function LucroMesCard() {
+  const mes = hojeBrasilia().slice(0, 7);
+  const params = useMemo(() => periodoMes(mes), [mes]);
+  const { data, isLoading, isError } = useViagensResumoQuery(params);
+  const d = data || {};
+  return (
+    <StatCard
+      title="Lucro das viagens no mês"
+      value={isError ? "Indisponível" : d.lucro != null ? formatCurrency(d.lucro) : "—"}
+      loading={isLoading}
+      hint={
+        d.viagens_com_frete
+          ? `${d.finalizadas ?? 0} viagem(ns) · frete ${formatCurrency(d.receita_frete ?? 0)}`
+          : "Informe o frete nas viagens para ver o lucro"
+      }
+      color={d.lucro != null && d.lucro < 0 ? "red" : "green"}
+      to="/viagens?aba=relatorio"
+      icon={<Icon name="route" />}
+    />
+  );
+}
+
 const Home = () => {
   const location = useLocation();
   const { user } = useAuth();
   const canWriteFrota = userHasPermission(user, PERMISSIONS.FROTA_WRITE);
   const canReadReports = userHasPermission(user, PERMISSIONS.REPORTS_READ);
+  const verLucroViagens = userHasPermission(user, [PERMISSIONS.VIAGENS_READ, PERMISSIONS.VIAGENS_FINANCEIRO]);
   const canReadAlerts = userHasPermission(user, PERMISSIONS.ALERTS_READ);
   const canSeeTelemetry =
     user?.features?.telemetria === true && userHasPermission(user, PERMISSIONS.TELEMETRY_READ);
@@ -188,7 +248,8 @@ const Home = () => {
         <>
           <section aria-labelledby="resumo-operacional">
             <h2 id="resumo-operacional" className="sr-only">Resumo operacional</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            <div className={`grid grid-cols-1 gap-3 sm:gap-4 ${verLucroViagens ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"}`}>
+              {verLucroViagens ? <LucroMesCard /> : null}
               {canReadReports ? (
                 <StatCard
                   title={monthName ? `Custo em ${monthName}` : "Custo no mês"}
@@ -234,6 +295,10 @@ const Home = () => {
               />
             </div>
           </section>
+
+          {verLucroViagens && userHasPermission(user, PERMISSIONS.VIAGENS_REPORTS) ? <CaminhoesPrejuizo /> : null}
+
+          {userHasPermission(user, PERMISSIONS.FROTA_READ) ? <DisponibilidadeFrotaCard /> : null}
 
           {canSeeTelemetry ? (
             <FleetNowCard rows={telemetryQuery.data || []} loading={telemetryQuery.isLoading} />

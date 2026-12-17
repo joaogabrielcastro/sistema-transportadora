@@ -51,6 +51,136 @@ import {
   minutosDesde,
 } from "../../utils/viagens.js";
 
+const DIESEL_METODO = {
+  km: "pelos km",
+  lancado: "lançado na viagem",
+  sem_diesel: "sem diesel lançado",
+};
+
+function Linha({ label, children, hint, strong, className = "" }) {
+  return (
+    <div className={`flex items-start justify-between gap-3 ${className}`}>
+      <dt className={strong ? "font-semibold text-text-primary" : "text-text-secondary"}>
+        {label}
+        {hint ? <span className="block text-[11px] font-normal text-text-secondary">{hint}</span> : null}
+      </dt>
+      <dd className={`whitespace-nowrap tabular-nums ${strong ? "" : "font-medium"}`}>{children}</dd>
+    </div>
+  );
+}
+
+/** Fretes − comissão − despesas − diesel pelos km = lucro ou prejuízo da viagem. */
+function ResultadoViagem({ v }) {
+  const r = v.resultado;
+  if (!r) return null;
+  const temFrete = r.lucro != null;
+  const diesel =
+    r.diesel_metodo === "km"
+      ? `${fmtKm(v.km_percorrido)} × ${fmtMoney(r.diesel_custo_km)}/km`
+      : DIESEL_METODO[r.diesel_metodo];
+  return (
+    <>
+      <dl className="space-y-2 text-sm">
+        <Linha label="Frete da ida">{r.frete_ida != null ? fmtMoney(r.frete_ida) : "—"}</Linha>
+        {v.trechos?.length ? <Linha label="Frete dos outros trechos">{fmtMoney(r.frete_trechos)}</Linha> : null}
+        {temFrete ? (
+          <Linha label="Total dos fretes" className="border-t border-border pt-2">
+            <span className="font-semibold">{fmtMoney(r.receita)}</span>
+          </Linha>
+        ) : null}
+        <Linha label={`Comissão do motorista${r.comissao_pct != null ? ` (${fmtPct(r.comissao_pct)})` : ""}`}>
+          {r.comissao ? `− ${fmtMoney(r.comissao)}` : "—"}
+        </Linha>
+        <Linha label="Despesas da viagem" hint="pedágio, Arla, estrada… (sem o diesel)">
+          − {fmtMoney(r.despesas_sem_diesel)}
+        </Linha>
+        <Linha label="Diesel" hint={diesel}>
+          − {fmtMoney(r.diesel)}
+        </Linha>
+        {temFrete ? (
+          <Linha label={r.lucro < 0 ? "Prejuízo" : "Lucro"} strong className="border-t border-border pt-2">
+            <span className={`text-base font-bold ${r.lucro < 0 ? "text-red-700" : "text-emerald-700"}`}>
+              {fmtMoney(r.lucro)}
+              {r.margem_pct != null ? <span className="ml-1 text-xs font-medium">({fmtPct(r.margem_pct)})</span> : null}
+            </span>
+          </Linha>
+        ) : null}
+      </dl>
+      {r.diesel_metodo === "km" ? (
+        <p className="mt-3 text-xs text-text-secondary">
+          Diesel calculado pela média do caminhão ({fmtMoney(r.diesel_custo_km)} por km
+          {r.diesel_litros_km ? `, ${(1 / r.diesel_litros_km).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km/l` : ""}) nos
+          abastecimentos dos últimos 90 dias. Diesel lançado nesta viagem: {fmtMoney(r.diesel_lancado)}.
+        </p>
+      ) : v.status === "finalizada" ? (
+        <p className="mt-3 text-xs text-text-secondary">
+          Sem média de diesel do caminhão: lance os abastecimentos com o km do painel para o cálculo pelos km.
+        </p>
+      ) : temFrete ? (
+        <p className="mt-3 text-xs text-text-secondary">Parcial: no encerramento o diesel passa a ser calculado pelos km rodados.</p>
+      ) : null}
+    </>
+  );
+}
+
+/** Ida + trechos: para onde foi, com quanto peso e se voltou carregado. */
+function TrajetoViagem({ v, fretes, onReceber, onDesfazer }) {
+  const fin = v.financeiro_visivel;
+  const linhas = [
+    { ordem: 0, origem: v.origem, destino: v.destino, carregado: Boolean(v.carga_descricao || v.carga_peso_kg || v.valor_frete != null), cliente_nome: v.cliente_nome, carga_descricao: v.carga_descricao, carga_peso_kg: v.carga_peso_kg, valor_frete: v.valor_frete, ida: true },
+    ...(v.trechos || []),
+  ];
+  const pesoTotal = linhas.reduce((s, l) => s + (l.carregado && l.carga_peso_kg ? Number(l.carga_peso_kg) : 0), 0);
+  return (
+    <ol className="space-y-2">
+      {linhas.map((l) => (
+        <li key={l.ordem} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-lg border border-border px-3 py-2 text-sm">
+          <div className="min-w-0">
+            <p className="font-medium text-text-primary">
+              <span className="mr-2 text-xs font-semibold uppercase text-text-secondary">{l.ida ? "Ida" : `Trecho ${l.ordem + 1}`}</span>
+              {l.origem} → {l.destino}
+            </p>
+            <p className="text-xs text-text-secondary">
+              {l.carregado || l.ida
+                ? [l.carga_descricao, l.carga_peso_kg ? fmtPeso(l.carga_peso_kg) : null, l.cliente_nome].filter(Boolean).join(" · ") || "Carregado"
+                : "Vazio"}
+            </p>
+          </div>
+          {fin ? (
+            <div className="flex flex-col items-end gap-1">
+              <span className="whitespace-nowrap text-sm font-medium tabular-nums">
+                {l.valor_frete != null ? fmtMoney(l.valor_frete) : "—"}
+              </span>
+              {/* Frete da volta: cobrança própria em Fretes a receber. */}
+              {fretes && !l.ida && l.frete_situacao ? (
+                <span className="flex flex-wrap items-center justify-end gap-2 text-xs">
+                  <span className={`rounded-full px-2 py-0.5 font-semibold ring-1 ${FRETE_SITUACAO[l.frete_situacao]?.cls || ""}`}>
+                    {l.frete_situacao === "recebido"
+                      ? `Recebido ${fmtDia(l.frete_recebido_em)}`
+                      : l.frete_vencimento
+                        ? `${FRETE_SITUACAO[l.frete_situacao]?.label} · ${fmtDia(l.frete_vencimento)}`
+                        : FRETE_SITUACAO[l.frete_situacao]?.label}
+                  </span>
+                  {l.frete_situacao === "recebido" ? (
+                    <button type="button" className="font-medium text-text-secondary underline-offset-2 hover:underline" onClick={() => onDesfazer(l)}>
+                      Desfazer
+                    </button>
+                  ) : (
+                    <button type="button" className="font-medium text-secondary underline-offset-2 hover:underline" onClick={() => onReceber(l)}>
+                      Recebido
+                    </button>
+                  )}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </li>
+      ))}
+      {pesoTotal > 0 ? <li className="px-1 text-xs text-text-secondary">Peso transportado na viagem: {fmtPeso(pesoTotal)}</li> : null}
+    </ol>
+  );
+}
+
 function Campo({ label, children }) {
   return (
     <div className="min-w-0">
@@ -71,6 +201,7 @@ export default function ViagemDetail() {
   const iniciar = useViagemMutation();
   const [modal, setModal] = useState(null); // encerrar | editar | cancelar | despesa | excluir | excluirViagem
   const [despesaSel, setDespesaSel] = useState(null);
+  const [trechoSel, setTrechoSel] = useState(null);
   const [historicoTodo, setHistoricoTodo] = useState(false);
   const close = () => {
     setModal(null);
@@ -262,6 +393,17 @@ export default function ViagemDetail() {
             </dl>
           </Card>
 
+          {v.trechos?.length ? (
+            <Card title="Trajeto" subtitle="Ida e volta: para onde foi, com quanto peso e se voltou carregado">
+              <TrajetoViagem
+                v={v}
+                fretes={Boolean(fretes)}
+                onReceber={(t) => { setTrechoSel(t); setModal("receberTrecho"); }}
+                onDesfazer={(t) => { setTrechoSel(t); setModal("desfazerTrecho"); }}
+              />
+            </Card>
+          ) : null}
+
           <Card
             title="Despesas"
             subtitle={despesasVisiveis ? "Lançamentos feitos durante a viagem" : undefined}
@@ -326,29 +468,15 @@ export default function ViagemDetail() {
 
         <div className="min-w-0 space-y-5">
           {fin ? (
-            <Card title="Resultado da viagem" subtitle={v.valor_frete == null ? "Informe o valor do frete em Editar para ver o lucro" : "Frete recebido menos as despesas"}>
-              <dl className="space-y-2 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-text-secondary">Valor do frete</dt>
-                  <dd className="font-medium tabular-nums">{v.valor_frete != null ? fmtMoney(v.valor_frete) : "—"}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-text-secondary">Despesas</dt>
-                  <dd className="font-medium tabular-nums">{v.valor_frete != null ? `− ${fmtMoney(v.total_despesas)}` : fmtMoney(v.total_despesas)}</dd>
-                </div>
-                {v.valor_frete != null ? (
-                  <div className="flex items-center justify-between gap-3 border-t border-border pt-2">
-                    <dt className="font-semibold text-text-primary">Lucro</dt>
-                    <dd className={`text-base font-bold tabular-nums ${v.lucro < 0 ? "text-red-700" : "text-emerald-700"}`}>
-                      {fmtMoney(v.lucro)}
-                      {v.margem_pct != null ? <span className="ml-1 text-xs font-medium">({fmtPct(v.margem_pct)})</span> : null}
-                    </dd>
-                  </div>
-                ) : null}
-              </dl>
-              {v.valor_frete != null && v.status !== "finalizada" ? (
-                <p className="mt-3 text-xs text-text-secondary">Parcial: o lucro muda conforme novas despesas são lançadas.</p>
-              ) : null}
+            <Card
+              title="Resultado da viagem"
+              subtitle={
+                v.resultado?.lucro == null
+                  ? "Informe o frete em Editar para ver o lucro"
+                  : "Fretes menos comissão, despesas e diesel"
+              }
+            >
+              <ResultadoViagem v={v} />
               {sitFrete ? (
                 <div className="mt-4 space-y-3 border-t border-border pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -437,6 +565,20 @@ export default function ViagemDetail() {
       <EncerrarViagemModal viagem={v} isOpen={modal === "encerrar"} onClose={close} />
       <EditarViagemModal viagem={v} isOpen={modal === "editar"} onClose={close} />
       <RecebimentoFreteModal viagem={v} isOpen={modal === "receber"} onClose={close} />
+      <RecebimentoFreteModal
+        viagem={trechoSel ? { ...v, trecho_id: trechoSel.id, origem: trechoSel.origem, destino: trechoSel.destino, cliente_nome: trechoSel.cliente_nome, valor_frete: trechoSel.valor_frete } : null}
+        isOpen={modal === "receberTrecho"}
+        onClose={close}
+      />
+      <MotivoModal
+        isOpen={modal === "desfazerTrecho"}
+        onClose={close}
+        title="Desfazer o recebimento do frete da volta?"
+        description="O frete do trecho volta para Fretes a receber. O motivo fica no histórico da viagem."
+        confirmLabel="Desfazer recebimento"
+        request={{ method: "DELETE", url: `/viagens/${v.id}/trechos/${trechoSel?.id}/recebimento` }}
+        successMessage="Recebimento desfeito"
+      />
       <MotivoModal
         isOpen={modal === "desfazerRecebimento"}
         onClose={close}

@@ -161,11 +161,11 @@ export default function FretesReceber() {
           {/* Celular: cartões, com o botão sempre à vista. */}
           <ul className="space-y-3 sm:hidden">
             {viagens.map((v) => (
-              <li key={v.id} className="card p-4">
+              <li key={v.chave || v.id} className="card p-4">
                 <div className="flex items-start justify-between gap-3">
                   <Link to={`/viagens/${v.id}`} className="min-w-0">
                     <span className="font-mono font-semibold text-text-primary">{v.placa || `nº ${v.numero}`}</span>
-                    <span className="block truncate text-xs text-text-secondary">nº {v.numero} · {v.origem} → {v.destino}</span>
+                    <span className="block truncate text-xs text-text-secondary">nº {v.numero} · {v.trecho_id ? "volta: " : ""}{v.origem} → {v.destino}</span>
                     <span className="mt-1 block text-sm text-text-primary">{v.cliente_nome || "Sem cliente informado"}</span>
                   </Link>
                   <span className="whitespace-nowrap text-base font-bold tabular-nums">{fmtMoney(v.valor_frete)}</span>
@@ -199,11 +199,11 @@ export default function FretesReceber() {
               </DataTableHead>
               <DataTableBody>
                 {viagens.map((v) => (
-                  <DataTableRow key={v.id} onClick={() => navigate(`/viagens/${v.id}`)}>
+                  <DataTableRow key={v.chave || v.id} onClick={() => navigate(`/viagens/${v.id}`)}>
                     <DataTableTd className="min-w-[10rem]">
                       <span className="font-mono font-semibold text-text-primary">{v.placa || `nº ${v.numero}`}</span>
                       <span className="block truncate text-xs text-text-secondary">
-                        nº {v.numero} · {v.origem} → {v.destino}
+                        nº {v.numero} · {v.trecho_id ? "volta: " : ""}{v.origem} → {v.destino}
                       </span>
                     </DataTableTd>
                     <DataTableTd className="text-sm">{v.cliente_nome || <span className="text-text-light">—</span>}</DataTableTd>

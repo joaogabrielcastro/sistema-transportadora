@@ -1,7 +1,8 @@
-import { test } from "node:test";
+import { test, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   resolveKmUpdate,
+  resolveKmTelemetria,
   syncKmFromRegistro,
 } from "../../src/services/KmCaminhaoService.js";
 
@@ -37,4 +38,25 @@ test("KM inválido é ignorado", () => {
 
 test("syncKmFromRegistro exportada", () => {
   assert.equal(typeof syncKmFromRegistro, "function");
+});
+
+describe("resolveKmTelemetria", () => {
+  it("atualiza quando a leitura anterior confirma o avanço", () => {
+    assert.deepEqual(resolveKmTelemetria(100000, 100050.7, 100049), { apply: true, km: 100050 });
+  });
+  it("não regride nem repete o km atual", () => {
+    assert.equal(resolveKmTelemetria(100050, 100050.9, 100049).apply, false);
+    assert.equal(resolveKmTelemetria(100100, 100050, 100049).apply, false);
+  });
+  it("exige leitura anterior (primeiro ponto não muda o km)", () => {
+    assert.equal(resolveKmTelemetria(0, 250000, null).reason, "unconfirmed");
+  });
+  it("ignora salto grande ou valor lixo do barramento", () => {
+    assert.equal(resolveKmTelemetria(100000, 300000, 100000).reason, "jump");
+    assert.equal(resolveKmTelemetria(100000, 4294967295, 100000).reason, "invalid");
+    assert.equal(resolveKmTelemetria(100000, 99000, 100500).reason, "not_ahead");
+  });
+  it("aceita km atual zerado com duas leituras coerentes", () => {
+    assert.deepEqual(resolveKmTelemetria(0, 250010, 250000), { apply: true, km: 250010 });
+  });
 });

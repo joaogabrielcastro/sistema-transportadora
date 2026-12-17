@@ -1,3 +1,4 @@
+import { AbastecimentoImportService } from "../services/AbastecimentoImportService.js";
 import { gastosModel } from "../models/gastosModel.js";
 import { gastoSchema, gastoUpdateSchema } from "../schemas/gastoSchema.js";
 import { catchAsync } from "../utils/catchAsync.js";
@@ -134,6 +135,22 @@ export const gastosController = {
       success: true,
       data,
       message: "Abastecimento lançado a partir do XML da NF-e.",
+    });
+  }),
+
+  analisarImportacaoAbastecimentos: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    const data = await AbastecimentoImportService.analisar(tenantId, req.body?.linhas);
+    res.json({ success: true, data });
+  }),
+
+  importarAbastecimentos: catchAsync(async (req, res) => {
+    const tenantId = requireTenantId(req);
+    const data = await AbastecimentoImportService.importar(tenantId, req.body?.linhas);
+    res.status(201).json({
+      success: true,
+      data,
+      message: `${data.importados} abastecimento(s) importado(s).`,
     });
   }),
 };

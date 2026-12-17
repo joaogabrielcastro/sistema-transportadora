@@ -9,20 +9,7 @@ import {
   labelStatusContrato,
   numeroCiotDoContrato,
 } from "../../utils/contratoFrete.js";
-
-function fmtDate(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("pt-BR");
-}
-
-function fmtMoney(value) {
-  if (value == null || value === "") return "—";
-  return Number(value).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-}
+import { formatDateOuTraco, formatMoneyOuTraco } from "../../utils/formatters.js";
 
 const CATEGORIA_LABEL = {
   lotacao: "Lotação",
@@ -103,9 +90,9 @@ export default function CiotList({
                   {placaById.get(String(row.caminhao_id)) ||
                     (row.caminhao_id ? `#${row.caminhao_id}` : "—")}
                 </td>
-                <td className="px-3 py-2.5">{fmtMoney(row.valor_frete)}</td>
+                <td className="px-3 py-2.5">{formatMoneyOuTraco(row.valor_frete)}</td>
                 <td className="px-3 py-2.5">
-                  {fmtDate(row.data_inicio_viagem)}
+                  {formatDateOuTraco(row.data_inicio_viagem)}
                 </td>
                 <td className="px-3 py-2.5 text-right">
                   <div className="flex justify-end gap-2">

@@ -2,6 +2,8 @@
 export const DEFAULT_TIPOS_GASTOS = [
   "Combustível",
   "Pedágio",
+  "Arla 32",
+  "Despesas de estrada",
   "Multa",
   "Manutenção",
   "Peças",

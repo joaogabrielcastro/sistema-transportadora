@@ -36,6 +36,7 @@ import {
   useViagensRelatorioQuery,
   useViagensResumoQuery,
 } from "../../hooks/queries/useViagensQueries.js";
+import DespesaRapida from "../../components/viagens/DespesaRapida.jsx";
 import {
   fmtCustoKm,
   fmtDataHora,
@@ -46,6 +47,8 @@ import {
   formatDuracao,
   minutosDesde,
   periodoDias,
+  periodoMes,
+  ultimosMeses,
 } from "../../utils/viagens.js";
 
 const PERIODS = [
@@ -419,21 +422,186 @@ function TabelaGrupo({ title, rows, fin, nomeLabel }) {
   );
 }
 
+const corResultado = (n) => (n == null ? "text-text-light" : n < 0 ? "text-red-700" : "text-emerald-700");
+
+/** Lucro das viagens − custos do caminhão fora das viagens (manutenção, pneus, seguro…). */
+function ResultadoPorCaminhao({ rows }) {
+  if (!rows?.length) return null;
+  return (
+    <Card
+      title="Resultado por caminhão"
+      subtitle="Lucro das viagens − custos fora das viagens − diferença entre o diesel abastecido e o atribuído às viagens"
+      noPadding
+    >
+      <DataTable fixed={false}>
+        <DataTableHead>
+          <tr>
+            <DataTableTh>Placa</DataTableTh>
+            <DataTableTh align="right">Viagens</DataTableTh>
+            <DataTableTh align="right">Fretes</DataTableTh>
+            <DataTableTh align="right">Lucro viagens</DataTableTh>
+            <DataTableTh align="right">Custos fora</DataTableTh>
+            <DataTableTh align="right">Ajuste diesel</DataTableTh>
+            <DataTableTh align="right">Resultado</DataTableTh>
+          </tr>
+        </DataTableHead>
+        <DataTableBody>
+          {rows.map((r) => (
+            <DataTableRow key={String(r.id)}>
+              <DataTableTd className="font-mono font-semibold">{r.nome}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">
+                {r.viagens}
+                <span className="block text-xs text-text-secondary">{fmtKm(r.km)}</span>
+                {r.viagens_com_prejuizo ? <span className="block text-xs text-red-700">{r.viagens_com_prejuizo} com prejuízo</span> : null}
+              </DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{r.frete != null ? fmtMoney(r.frete) : "—"}</DataTableTd>
+              <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-medium ${corResultado(r.lucro)}`}>{r.lucro != null ? fmtMoney(r.lucro) : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{r.custos_fora_viagem ? `− ${fmtMoney(r.custos_fora_viagem)}` : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">
+                {r.diesel_ajuste ? `${r.diesel_ajuste > 0 ? "−" : "+"} ${fmtMoney(Math.abs(r.diesel_ajuste))}` : "—"}
+                {r.diesel_periodo || r.diesel_viagens ? (
+                  <span className="block text-xs text-text-secondary">
+                    abastecido {fmtMoney(r.diesel_periodo || 0)}
+                    <br />
+                    viagens {fmtMoney(r.diesel_viagens || 0)}
+                  </span>
+                ) : null}
+              </DataTableTd>
+              <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-bold ${corResultado(r.resultado_periodo)}`}>
+                {r.resultado_periodo != null ? fmtMoney(r.resultado_periodo) : "—"}
+              </DataTableTd>
+            </DataTableRow>
+          ))}
+        </DataTableBody>
+      </DataTable>
+    </Card>
+  );
+}
+
+/** Cada viagem finalizada com o lucro ou prejuízo, do pior para o melhor. */
+function ResultadoPorViagem({ rows }) {
+  if (!rows?.length) return null;
+  return (
+    <Card title="Lucro ou prejuízo por viagem" subtitle="Da viagem que mais deu prejuízo para a que mais deu lucro" noPadding>
+      <DataTable fixed={false}>
+        <DataTableHead>
+          <tr>
+            <DataTableTh>Viagem</DataTableTh>
+            <DataTableTh>Trajeto</DataTableTh>
+            <DataTableTh align="right">Km</DataTableTh>
+            <DataTableTh align="right">Fretes</DataTableTh>
+            <DataTableTh align="right">Comissão</DataTableTh>
+            <DataTableTh align="right">Diesel</DataTableTh>
+            <DataTableTh align="right">Outras despesas</DataTableTh>
+            <DataTableTh align="right">Resultado</DataTableTh>
+          </tr>
+        </DataTableHead>
+        <DataTableBody>
+          {rows.map((v) => (
+            <DataTableRow key={v.id}>
+              <DataTableTd className="whitespace-nowrap">
+                <Link to={`/viagens/${v.id}`} className="font-semibold text-secondary hover:underline">nº {v.numero}</Link>
+                <span className="block font-mono text-xs text-text-secondary">{v.placa}</span>
+              </DataTableTd>
+              <DataTableTd className="min-w-[12rem]">
+                {v.origem} → {v.destino}
+                <span className="block text-xs text-text-secondary">{[v.motorista, v.chegada_em ? fmtDataHora(v.chegada_em) : null].filter(Boolean).join(" · ")}</span>
+              </DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtKm(v.km)}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{v.receita != null ? fmtMoney(v.receita) : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{v.comissao ? fmtMoney(v.comissao) : "—"}</DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">
+                {fmtMoney(v.diesel)}
+                {v.diesel_metodo === "lancado" ? <span className="block text-xs text-text-secondary">lançado</span> : null}
+              </DataTableTd>
+              <DataTableTd align="right" className="whitespace-nowrap tabular-nums">{fmtMoney(v.despesas_sem_diesel)}</DataTableTd>
+              <DataTableTd align="right" className={`whitespace-nowrap tabular-nums font-bold ${corResultado(v.lucro)}`}>
+                {v.lucro != null ? fmtMoney(v.lucro) : "sem frete"}
+                {v.margem_pct != null ? <span className="block text-xs font-normal text-text-secondary">{fmtPct(v.margem_pct)}</span> : null}
+              </DataTableTd>
+            </DataTableRow>
+          ))}
+        </DataTableBody>
+      </DataTable>
+    </Card>
+  );
+}
+
 function Relatorio({ days, fin }) {
-  const params = useMemo(() => periodoDias(days), [days]);
+  const { user } = useAuth();
+  // Mês fechado (como o relatório de rentabilidade) ou os últimos dias escolhidos acima.
+  const [mes, setMes] = useState("");
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [erroPdf, setErroPdf] = useState("");
+  const meses = useMemo(() => ultimosMeses(12), []);
+  const params = useMemo(() => (mes ? periodoMes(mes) : periodoDias(days)), [mes, days]);
   const { data, isLoading, isError } = useViagensRelatorioQuery(params);
+  const baixarPdf = async () => {
+    setGerandoPdf(true);
+    setErroPdf("");
+    try {
+      const [{ exportToPDF }, { secoesRelatorioViagens }] = await Promise.all([
+        import("../../utils/exportUtils.js"),
+        import("../../utils/relatorioViagensPdf.js"),
+      ]);
+      const periodo = mes ? meses.find((m) => m.value === mes)?.label ?? mes : `Últimos ${days} dias`;
+      const sections = secoesRelatorioViagens(data, { fin });
+      const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+      await exportToPDF("Relatório de viagens", [], [], `relatorio-viagens-${mes || `${days}-dias`}.pdf`, {
+        orientation: "landscape",
+        header: {
+          title: "Relatório de viagens",
+          lines: [[user?.tenantNome, `Período: ${periodo}`].filter(Boolean).join(" · "), `Gerado em ${agora}`],
+        },
+        sections: sections.length ? sections : [{ title: "Relatório de viagens", columns: ["Aviso"], rows: [] }],
+      });
+    } catch {
+      setErroPdf("Não foi possível gerar o PDF. Tente de novo.");
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
   if (isError) return <Alert type="error" message="Não foi possível carregar o relatório." />;
   if (isLoading) return <div className="card p-4"><TableSkeleton rows={5} columns={5} /></div>;
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <label htmlFor="relatorio-mes" className="text-text-secondary">Período do relatório</label>
+        <select
+          id="relatorio-mes"
+          className="min-h-10 rounded-lg border border-border bg-white px-3 text-sm text-text-primary"
+          value={mes}
+          onChange={(e) => setMes(e.target.value)}
+        >
+          <option value="">Últimos {days} dias</option>
+          {meses.map((m) => (
+            <option key={m.value} value={m.value}>{m.label}</option>
+          ))}
+        </select>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          onClick={baixarPdf}
+          loading={gerandoPdf}
+          icon={<Icon name="download" className="h-4 w-4" />}
+        >
+          Baixar PDF
+        </Button>
+      </div>
+      {erroPdf ? <Alert type="error" message={erroPdf} /> : null}
+      {fin ? <ResultadoPorCaminhao rows={data?.por_caminhao} /> : null}
+      {fin ? <ResultadoPorViagem rows={data?.viagens} /> : null}
+      <div className="grid gap-5 2xl:grid-cols-2 [&>*]:min-w-0">
         <TabelaGrupo title="Por caminhão" nomeLabel="Placa" rows={data?.por_caminhao} fin={fin} />
         <TabelaGrupo title="Por motorista" nomeLabel="Motorista" rows={data?.por_motorista} fin={fin} />
       </div>
       <TabelaGrupo title="Por cliente" nomeLabel="Cliente" rows={data?.por_cliente} fin={fin} />
       {fin ? (
         <p className="text-xs text-text-secondary">
-          Frete e lucro somam só as viagens com valor do frete informado. Lucro = frete − despesas da viagem.
+          Frete e lucro somam só as viagens com frete informado. Lucro = fretes (ida + volta) − comissão do motorista −
+          despesas da viagem − diesel pelos km (km da viagem × média de diesel por km do caminhão).
         </p>
       ) : null}
       {fin && data?.por_categoria?.length ? (
@@ -479,6 +647,8 @@ export default function Viagens() {
   ];
   const aba = searchParams.get("aba") === "relatorio" && canReports ? "relatorio" : "viagens";
   const novaOpen = canCreate && searchParams.get("nova") === "1";
+  const despesaOpen =
+    userHasPermission(user, PERMISSIONS.VIAGENS_DESPESAS_CREATE) && searchParams.get("despesa") === "1";
   const setParam = (k, v) =>
     setSearchParams((cur) => {
       const next = new URLSearchParams(cur);
@@ -517,6 +687,11 @@ export default function Viagens() {
       ) : (
         <Relatorio days={days} fin={fin} />
       )}
+      <DespesaRapida
+        isOpen={despesaOpen}
+        onClose={() => setParam("despesa", null)}
+        financeiroVisivel={userHasPermission(user, PERMISSIONS.VIAGENS_FINANCEIRO)}
+      />
       <NovaViagemModal
         isOpen={novaOpen}
         canStart={canStart}

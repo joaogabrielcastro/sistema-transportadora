@@ -23,15 +23,8 @@ import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
 import { EMPRESA_FROTA_OPTIONS_OBRIGATORIA } from "../utils/empresasFrota.js";
 import NotaManualForm from "../components/NotaManualForm.jsx";
 import NotaDetailModal from "../components/NotaDetailModal.jsx";
-import { formatUnitPrice } from "../utils/formatters.js";
+import { formatMoneyOuTraco, formatUnitPrice } from "../utils/formatters.js";
 
-function formatMoney(value) {
-  if (value == null || value === "") return "—";
-  return Number(value).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-}
 
 function FileDropField({
   label,
@@ -592,7 +585,7 @@ const NotasEstoque = () => {
   const produtoOptions = produtosOpcoes.map((p) => ({
     value: String(p.id),
     label: `${p.descricao} — saldo ${Number(p.saldo)} ${p.unidade || ""}${
-      p.preco_custo != null ? ` · ${formatMoney(p.preco_custo)}` : ""
+      p.preco_custo != null ? ` · ${formatMoneyOuTraco(p.preco_custo)}` : ""
     }`,
     searchText: [p.codigo, p.descricao, p.unidade].filter(Boolean).join(" "),
   }));
@@ -739,13 +732,13 @@ const NotasEstoque = () => {
                   { label: "Número", value: preview.numero },
                   { label: "Série", value: preview.serie || "—" },
                   { label: "Emitente", value: preview.emitente || "—" },
-                  { label: "Total NF", value: formatMoney(preview.valor_total) },
+                  { label: "Total NF", value: formatMoneyOuTraco(preview.valor_total) },
                   {
                     label: "Desconto",
-                    value: formatMoney(preview.valor_desconto),
+                    value: formatMoneyOuTraco(preview.valor_desconto),
                   },
-                  { label: "Frete", value: formatMoney(preview.valor_frete) },
-                  { label: "IPI", value: formatMoney(preview.valor_ipi) },
+                  { label: "Frete", value: formatMoneyOuTraco(preview.valor_frete) },
+                  { label: "IPI", value: formatMoneyOuTraco(preview.valor_ipi) },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -883,14 +876,14 @@ const NotasEstoque = () => {
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap text-text-secondary">
                           {item.valor_desconto
-                            ? formatMoney(item.valor_desconto)
+                            ? formatMoneyOuTraco(item.valor_desconto)
                             : "—"}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap text-text-secondary">
-                          {item.valor_ipi ? formatMoney(item.valor_ipi) : "—"}
+                          {item.valor_ipi ? formatMoneyOuTraco(item.valor_ipi) : "—"}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap font-medium text-text-primary">
-                          {formatMoney(item.valor_total)}
+                          {formatMoneyOuTraco(item.valor_total)}
                         </td>
                       </tr>
                     ))}
@@ -1031,7 +1024,7 @@ const NotasEstoque = () => {
                           {Number(p.saldo)}
                         </td>
                         <td className="px-3 py-2.5">
-                          {formatMoney(p.preco_custo)}
+                          {formatMoneyOuTraco(p.preco_custo)}
                         </td>
                         <td className="px-3 py-2.5 text-text-secondary">
                           {formatDestinos(p.destinos)}
@@ -1131,7 +1124,7 @@ const NotasEstoque = () => {
                       <td className="px-3 py-2.5">{n.emitente || "—"}</td>
                       <td className="px-3 py-2.5">{n.itens?.length || 0}</td>
                       <td className="px-3 py-2.5">
-                        {formatMoney(n.valor_total)}
+                        {formatMoneyOuTraco(n.valor_total)}
                       </td>
                       <td className="px-3 py-2.5">
                         {n.criado_em

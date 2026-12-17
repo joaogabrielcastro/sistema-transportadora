@@ -32,6 +32,32 @@ const cargaFrete = {
   ),
 };
 
+/** Trecho depois da ida: volta carregado, outra carga ou deslocamento vazio. */
+const trechoSchema = z
+  .object({
+    origem: texto(160).min(2, "Informe a origem do trecho"),
+    destino: texto(160).min(2, "Informe o destino do trecho"),
+    carregado: z.boolean().default(true),
+    cliente_nome: textoOpcional(160),
+    carga_descricao: textoOpcional(160),
+    carga_peso_kg: pesoOpcional,
+    valor_frete: dinheiroOpcional,
+    /** Vencimento do frete deste trecho (em branco: prazo do cliente). */
+    frete_vencimento: cargaFrete.frete_vencimento,
+  })
+  .strict();
+
+/** Trechos e comissão: iguais na criação e na edição. */
+const controleViagem = {
+  /** Lista completa dos trechos depois da ida (substitui a anterior na edição). */
+  trechos: z.array(trechoSchema).max(20, "No máximo 20 trechos por viagem").optional(),
+  /** % do frete pago ao motorista (produtividade). */
+  comissao_pct: z.preprocess(
+    vazioViraNulo,
+    z.coerce.number({ message: "Comissão inválida" }).min(0, "A comissão não pode ser negativa").max(100, "A comissão vai até 100%").nullable().optional(),
+  ),
+};
+
 export const VIAGEM_STATUS = ["planejada", "em_andamento", "finalizada", "cancelada"];
 
 export const createViagemSchema = z
@@ -44,6 +70,7 @@ export const createViagemSchema = z
     km_inicial: km,
     observacoes: textoOpcional(2000),
     ...cargaFrete,
+    ...controleViagem,
     /** false grava como planejada (sem iniciar). */
     iniciar: z.boolean().default(true),
   })
@@ -79,6 +106,7 @@ export const updateViagemSchema = z
     observacoes_encerramento: textoOpcional(2000),
     ocorrencias: textoOpcional(2000),
     ...cargaFrete,
+    ...controleViagem,
     motivo: textoOpcional(500),
   })
   .strict()

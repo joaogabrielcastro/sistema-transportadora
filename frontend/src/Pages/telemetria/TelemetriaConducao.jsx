@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { formatDate } from "../../utils/formatters.js";
 import { Link } from "react-router-dom";
 import PageLayout from "../../components/layout/PageLayout.jsx";
 import {
@@ -297,6 +298,13 @@ export default function TelemetriaConducao() {
                           {e.motorista || "Motorista não identificado"}
                           {e.velocidade_kmh != null && e.tipo !== "overspeed" ? ` · ${Math.round(e.velocidade_kmh)} km/h` : ""}
                         </p>
+                        {e.tipo === "fuel_drop" ? (
+                          <p className="text-xs text-text-secondary">
+                            {e.ultimo_abastecimento
+                              ? `Último abastecimento lançado: ${formatDate(e.ultimo_abastecimento.data)} · ${Math.round(e.ultimo_abastecimento.litros)} L`
+                              : "Nenhum abastecimento lançado antes desta queda"}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="shrink-0 text-right text-xs text-text-secondary">
                         <p className="tabular-nums">{formatWhen(e.ocorrido_em)}</p>

@@ -6,6 +6,9 @@ import {
   formatNumber,
   formatDate,
   formatDateTime,
+  formatDateOuTraco,
+  formatDateTimeOuTraco,
+  formatMoneyOuTraco,
   lastMonthsIsoRange,
 } from "./formatters.js";
 
@@ -38,4 +41,21 @@ test("lastMonthsIsoRange cobre N meses até a data local", () => {
   const range = lastMonthsIsoRange(6, new Date(2026, 8, 8));
   assert.equal(range.startDate, "2026-04-01");
   assert.equal(range.endDate, "2026-09-08");
+});
+
+test("formatMoneyOuTraco: traço sem valor e moeda com valor", () => {
+  assert.equal(formatMoneyOuTraco(null), "—");
+  assert.equal(formatMoneyOuTraco(""), "—");
+  assert.equal(formatMoneyOuTraco("1234.5").replace(/\s/g, " "), "R$ 1.234,50");
+});
+
+test("formatDateOuTraco: data sem hora não volta um dia", () => {
+  assert.equal(formatDateOuTraco("2026-12-20T00:00:00.000Z"), "20/12/2026");
+  assert.equal(formatDateOuTraco("2026-12-20"), "20/12/2026");
+  assert.equal(formatDateOuTraco(null), "—");
+});
+
+test("formatDateTimeOuTraco: horário de Brasília", () => {
+  assert.match(formatDateTimeOuTraco("2026-12-20T15:30:00.000Z"), /^20\/12\/2026,? 12:30$/);
+  assert.equal(formatDateTimeOuTraco(""), "—");
 });

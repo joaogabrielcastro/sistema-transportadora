@@ -28,6 +28,16 @@ router.post(
   xmlUpload.single("xml"),
   gastosController.importarXmlCombustivel,
 );
+router.post(
+  "/importar-abastecimentos/analisar",
+  requirePermission(PERMISSIONS.GASTOS_WRITE),
+  gastosController.analisarImportacaoAbastecimentos,
+);
+router.post(
+  "/importar-abastecimentos",
+  requirePermission(PERMISSIONS.GASTOS_WRITE),
+  gastosController.importarAbastecimentos,
+);
 router.get(
   "/",
   requirePermission(PERMISSIONS.FROTA_READ, PERMISSIONS.GASTOS_READ),

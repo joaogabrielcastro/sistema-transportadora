@@ -8,21 +8,7 @@ import {
   labelStatusContrato,
   numeroCiotDoContrato,
 } from "../../utils/contratoFrete.js";
-
-function fmtDate(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString("pt-BR");
-}
-
-function fmtMoney(value) {
-  if (value == null || value === "") return "—";
-  return Number(value).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-}
+import { formatDateTimeOuTraco, formatMoneyOuTraco } from "../../utils/formatters.js";
 
 function Row({ label, value }) {
   return (
@@ -116,16 +102,16 @@ export default function FiscalDocDetailModal({
                     label="Transportador"
                     value={doc.cpf_cnpj_contratado || "—"}
                   />
-                  <Row label="Valor" value={fmtMoney(doc.valor_frete)} />
+                  <Row label="Valor" value={formatMoneyOuTraco(doc.valor_frete)} />
                   <Row
                     label="Início da viagem"
-                    value={fmtDate(doc.data_inicio_viagem)}
+                    value={formatDateTimeOuTraco(doc.data_inicio_viagem)}
                   />
                   <Row
                     label="Fim da viagem"
-                    value={fmtDate(doc.data_fim_viagem)}
+                    value={formatDateTimeOuTraco(doc.data_fim_viagem)}
                   />
-                  <Row label="Criado em" value={fmtDate(doc.criado_em)} />
+                  <Row label="Criado em" value={formatDateTimeOuTraco(doc.criado_em)} />
                 </>
               ) : (
                 <>
@@ -145,12 +131,12 @@ export default function FiscalDocDetailModal({
                     label="Chave de acesso"
                     value={doc.chave_acesso || "— (não gerada)"}
                   />
-                  <Row label="Emissão" value={fmtDate(doc.data_emissao)} />
-                  <Row label="Criado em" value={fmtDate(doc.criado_em)} />
+                  <Row label="Emissão" value={formatDateTimeOuTraco(doc.data_emissao)} />
+                  <Row label="Criado em" value={formatDateTimeOuTraco(doc.criado_em)} />
                   {tipo === "cte" && (
                     <Row
                       label="Valor do frete"
-                      value={fmtMoney(doc.valor_frete)}
+                      value={formatMoneyOuTraco(doc.valor_frete)}
                     />
                   )}
                   <Row
@@ -181,7 +167,7 @@ export default function FiscalDocDetailModal({
                   )}
                   <Row
                     label="Autorizado em"
-                    value={fmtDate(doc.autorizado_em)}
+                    value={formatDateTimeOuTraco(doc.autorizado_em)}
                   />
                   <Row
                     label="SEFAZ — código"
@@ -217,7 +203,7 @@ export default function FiscalDocDetailModal({
                       />
                       <Row
                         label="Encerrado em"
-                        value={fmtDate(doc.encerrado_em)}
+                        value={formatDateTimeOuTraco(doc.encerrado_em)}
                       />
                     </>
                   )}
@@ -253,7 +239,7 @@ export default function FiscalDocDetailModal({
                 />
                 <Row
                   label="Data de registro"
-                  value={fmtDate(doc.ciot?.registered_at)}
+                  value={formatDateTimeOuTraco(doc.ciot?.registered_at)}
                 />
                 {doc.ciot?.error_message && (
                   <Row label="Erro" value={doc.ciot.error_message} />

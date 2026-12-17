@@ -6,6 +6,7 @@ import { apiFetch } from "../lib/apiClient.js";
 import { isCombustivelTipo, tiposGastosFinanceiros, classifyTipoGastoById } from "../utils/tipoGastoUtils.js";
 import { detalhesFromRaw, payloadControleGasto } from "../utils/gastoDetalhes.js";
 import GastoDetalhesFields from "./gasto/GastoDetalhesFields.jsx";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 
 /** Converte DATE da API para yyyy-MM-dd sem deslocar fuso. */
 function toInputDate(value) {
@@ -261,7 +262,7 @@ export default function RegistroEditModal({
                 value={form.data_manutencao}
                 onChange={handleChange}
                 required
-                max={new Date().toISOString().split("T")[0]}
+                max={hojeBrasilia()}
               />
               <FormField
                 label="Valor (R$)"
@@ -329,7 +330,7 @@ export default function RegistroEditModal({
                 value={form.data_gasto}
                 onChange={handleChange}
                 required
-                max={new Date().toISOString().split("T")[0]}
+                max={hojeBrasilia()}
               />
               <FormField
                 label="Valor (R$)"

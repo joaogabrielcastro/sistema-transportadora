@@ -35,6 +35,7 @@ model tenants {
   whatsapp_notify_phone        String?                        @db.VarChar(30)
   weekly_digest_enabled        Boolean                        @default(true)
   last_weekly_digest_at        DateTime?                      @db.Timestamptz(6)
+  last_monthly_summary_month   String?                        @db.VarChar(7)
   criado_em                    DateTime                       @default(now()) @db.Timestamptz(6)
   users                        users[]
   caminhoes                    caminhoes[]
@@ -62,6 +63,8 @@ model tenants {
   telemetry_device_commands    telemetry_device_commands[]
   viagens                      viagens[]
   viagem_historico             viagem_historico[]
+  caminhao_paradas             caminhao_paradas[]
+  viagem_trechos               viagem_trechos[]
 
   @@index([slug])
   @@index([stripe_customer_id])
@@ -115,6 +118,7 @@ model caminhoes {
   telemetry_alerts             telemetry_alerts[]
   telemetry_device_commands    telemetry_device_commands[]
   viagens                      viagens[]
+  caminhao_paradas             caminhao_paradas[]
 
   @@unique([tenant_id, placa])
   @@index([tenant_id])
@@ -359,6 +363,7 @@ model gastos {
   @@index([data_gasto])
   @@index([tipo_gasto_id])
   @@index([caminhao_id, data_gasto])
+  @@index([tenant_id, data_gasto])
   @@index([tenant_id])
   @@index([produto_id])
   @@index([motorista_id])
@@ -610,24 +615,25 @@ model fiscal_veiculo_dados {
 }
 
 model fiscal_clientes {
-  id                   Int       @id @default(autoincrement())
+  id                   Int              @id @default(autoincrement())
   tenant_id            Int
-  razao_social         String    @db.VarChar(255)
+  razao_social         String           @db.VarChar(255)
   /// CNPJ/CPF do tomador — normalizado (só dígitos) antes de salvar.
   /// Opcional para cliente usado só em viagens; o CT-e exige.
-  cnpj_cpf             String?   @db.VarChar(14)
-  nome_fantasia        String?   @db.VarChar(160)
-  telefone             String?   @db.VarChar(30)
-  email                String?   @db.VarChar(160)
-  cidade               String?   @db.VarChar(120)
-  uf                   String?   @db.VarChar(2)
-  endereco             String?   @db.VarChar(255)
+  cnpj_cpf             String?          @db.VarChar(14)
+  nome_fantasia        String?          @db.VarChar(160)
+  telefone             String?          @db.VarChar(30)
+  email                String?          @db.VarChar(160)
+  cidade               String?          @db.VarChar(120)
+  uf                   String?          @db.VarChar(2)
+  endereco             String?          @db.VarChar(255)
   /// Prazo padrão para pagar o frete (dias). Sugere o vencimento na viagem.
   prazo_pagamento_dias Int?
   observacoes          String?
-  ativo                Boolean   @default(true)
-  criado_em            DateTime  @default(now()) @db.Timestamptz(6)
-  atualizado_em        DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  ativo                Boolean          @default(true)
+  criado_em            DateTime         @default(now()) @db.Timestamptz(6)
+  atualizado_em        DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  viagem_trechos       viagem_trechos[]
   viagens              viagens[]
 
   @@unique([tenant_id, cnpj_cpf])
@@ -1540,6 +1546,8 @@ model viagens {
   valor_frete              Decimal?           @db.Decimal(12, 2)
   frete_vencimento         DateTime?          @db.Date
   frete_recebido_em        DateTime?          @db.Date
+  /// % do frete pago ao motorista (produtividade). Entra no lucro da viagem.
+  comissao_pct             Decimal?           @db.Decimal(5, 2)
   saida_em                 DateTime           @db.Timestamptz(6)
   chegada_em               DateTime?          @db.Timestamptz(6)
   km_inicial               Int
@@ -1567,6 +1575,7 @@ model viagens {
   cancelado_por_user       users?             @relation("ViagemCanceladaPor", fields: [cancelado_por], references: [id], onDelete: SetNull, onUpdate: NoAction)
   gastos                   gastos[]
   viagem_historico         viagem_historico[]
+  viagem_trechos           viagem_trechos[]
 
   @@unique([tenant_id, numero])
   @@index([tenant_id, status])
@@ -1576,6 +1585,37 @@ model viagens {
   @@index([tenant_id, saida_em])
   @@index([caminhao_id, saida_em])
   @@index([motorista_id, saida_em])
+}
+
+/// Trechos depois da ida (a ida são os campos da própria viagem): volta carregado,
+/// cargas no meio do caminho ou deslocamento vazio.
+model viagem_trechos {
+  id                Int              @id @default(autoincrement())
+  tenant_id         Int
+  viagem_id         Int
+  ordem             Int
+  origem            String           @db.VarChar(160)
+  destino           String           @db.VarChar(160)
+  /// false = rodou vazio nesse trecho.
+  carregado         Boolean          @default(true)
+  cliente_nome      String?          @db.VarChar(160)
+  carga_descricao   String?          @db.VarChar(160)
+  carga_peso_kg     Decimal?         @db.Decimal(12, 2)
+  valor_frete       Decimal?         @db.Decimal(12, 2)
+  /// Cliente cadastrado que paga o frete deste trecho.
+  cliente_id        Int?
+  /// Data combinada para o cliente pagar o frete do trecho.
+  frete_vencimento  DateTime?        @db.Date
+  frete_recebido_em DateTime?        @db.Date
+  criado_em         DateTime         @default(now()) @db.Timestamptz(6)
+  tenants           tenants          @relation(fields: [tenant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  viagens           viagens          @relation(fields: [viagem_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  fiscal_clientes   fiscal_clientes? @relation(fields: [cliente_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([viagem_id, ordem])
+  @@index([tenant_id])
+  @@index([tenant_id, frete_recebido_em])
+  @@index([cliente_id])
 }
 
 /// Histórico de ações de uma viagem (auditoria; a aplicação não apaga).
@@ -1598,4 +1638,28 @@ model viagem_historico {
 
   @@index([viagem_id, criado_em])
   @@index([tenant_id, criado_em])
+}
+
+/// Caminhão parado (oficina, sinistro, documentação…): motivo, desde quando e
+/// previsão de volta. Aberta enquanto fim for nulo; no máximo uma aberta por
+/// caminhão (garantido no serviço).
+model caminhao_paradas {
+  id             Int       @id @default(autoincrement())
+  tenant_id      Int
+  caminhao_id    Int
+  /// oficina | sinistro | documentacao | sem_motorista | outro
+  motivo         String    @db.VarChar(30)
+  descricao      String?   @db.VarChar(500)
+  local          String?   @db.VarChar(160)
+  inicio         DateTime  @db.Timestamptz(6)
+  previsao_saida DateTime? @db.Timestamptz(6)
+  fim            DateTime? @db.Timestamptz(6)
+  criado_por     String?   @db.VarChar(120)
+  liberado_por   String?   @db.VarChar(120)
+  criado_em      DateTime  @default(now()) @db.Timestamptz(6)
+  tenants        tenants   @relation(fields: [tenant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  caminhoes      caminhoes @relation(fields: [caminhao_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenant_id, fim])
+  @@index([caminhao_id])
 }

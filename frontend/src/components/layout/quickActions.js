@@ -19,6 +19,18 @@ export function quickActionsFor(user) {
       keywords: "viagem saida operacao frete",
     });
   }
+  if (
+    userHasPermission(user, [PERMISSIONS.VIAGENS_READ, PERMISSIONS.VIAGENS_DESPESAS_CREATE])
+  ) {
+    actions.push({
+      id: "despesa-viagem",
+      label: "Despesa de viagem",
+      description: "Diesel, pedágio, Arla ou chapa de uma viagem em andamento",
+      icon: "receipt",
+      to: "/viagens?despesa=1",
+      keywords: "despesa estrada pedagio diesel arla chapa motorista",
+    });
+  }
   if (userHasPermission(user, PERMISSIONS.GASTOS_WRITE)) {
     actions.push({
       id: "gasto",

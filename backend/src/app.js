@@ -16,6 +16,7 @@ import {
 import { authController } from "./controllers/authController.js";
 import { billingController } from "./controllers/billingController.js";
 import caminhoesRoutes from "./routes/caminhoesRoutes.js";
+import paradasRoutes from "./routes/paradasRoutes.js";
 import pneusRoutes from "./routes/pneusRoutes.js";
 import posicoesPneusRoutes from "./routes/posicoesPneusRoutes.js";
 import statusPneusRoutes from "./routes/statusPneusRoutes.js";
@@ -166,6 +167,7 @@ apiRouter.use("/tenant", tenantRoutes);
 apiRouter.use(requireActiveSubscription);
 
 apiRouter.use("/caminhoes", caminhoesRoutes);
+apiRouter.use("/paradas", paradasRoutes);
 apiRouter.use("/pneus", pneusRoutes);
 apiRouter.use("/posicoes-pneus", posicoesPneusRoutes);
 apiRouter.use("/status-pneus", statusPneusRoutes);

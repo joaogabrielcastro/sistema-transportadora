@@ -15,13 +15,14 @@ const { initSentry } = await import("./src/lib/sentry.js");
 await initSentry();
 
 const { config } = await import("./src/config/index.js");
+const { logger } = await import("./src/utils/logger.js");
 const { default: app } = await import("./src/app.js");
 
 const PORT = Number(process.env.PORT) || Number(config.app.port) || 3020;
 const SHUTDOWN_TIMEOUT_MS = Number(process.env.SHUTDOWN_TIMEOUT_MS || 15_000);
 
 const server = app.listen(PORT, async () => {
-  console.log(`Servidor rodando na porta ${PORT}`);
+  logger.info(`Servidor rodando na porta ${PORT}`);
 
   try {
     const { config: appConfig } = await import("./src/config/index.js");
@@ -47,22 +48,22 @@ const server = app.listen(PORT, async () => {
         queues: ["ordem-coleta-envio", "averbacao-seguro", "telemetry-ingest"],
       });
     } else {
-      console.log(
+      logger.info(
         "Workers desligados na API. Use npm run worker (scripts/worker.mjs).",
       );
     }
   } catch (err) {
-    console.error("Falha ao iniciar worker ordem coleta:", err?.message);
+    logger.error("Falha ao iniciar worker ordem coleta", { err: err?.message });
   }
 
   try {
     const { ensureDefaultTiposGastos } = await import("./src/utils/tiposGastos.js");
     const novos = await ensureDefaultTiposGastos();
     if (novos > 0) {
-      console.log(`Tipos de gasto padrão: ${novos} adicionado(s).`);
+      logger.info(`Tipos de gasto padrão: ${novos} adicionado(s).`);
     }
   } catch (err) {
-    console.error("Falha ao garantir tipos de gasto padrão:", err?.message);
+    logger.error("Falha ao garantir tipos de gasto padrão", { err: err?.message });
   }
 
   try {
@@ -71,32 +72,32 @@ const server = app.listen(PORT, async () => {
     );
     const retomados = await OrdemColetaService.retomarEnviosPendentes();
     if (retomados > 0) {
-      console.log(`Ordens de coleta retomadas: ${retomados}`);
+      logger.info(`Ordens de coleta retomadas: ${retomados}`);
     }
   } catch (err) {
-    console.error("Falha ao retomar envios pendentes:", err?.message);
+    logger.error("Falha ao retomar envios pendentes", { err: err?.message });
   }
 
   try {
     const { verifyMailOnBoot } = await import("./src/utils/mailer.js");
     await verifyMailOnBoot();
   } catch (err) {
-    console.error("Falha ao verificar SMTP:", err?.message);
+    logger.error("Falha ao verificar SMTP", { err: err?.message });
   }
 
   try {
     const { startBackupScheduler } = await import("./src/utils/backupDb.js");
     startBackupScheduler();
   } catch (err) {
-    console.error("Falha ao agendar backup:", err?.message);
+    logger.error("Falha ao agendar backup", { err: err?.message });
   }
 });
 
 const shutdown = async (signal) => {
-  console.log(`${signal} recebido — encerrando servidor…`);
+  logger.info(`${signal} recebido — encerrando servidor…`);
 
   const forceExit = setTimeout(() => {
-    console.error("Timeout no shutdown — encerrando processo.");
+    logger.error("Timeout no shutdown — encerrando processo.");
     process.exit(1);
   }, SHUTDOWN_TIMEOUT_MS);
 
@@ -106,7 +107,7 @@ const shutdown = async (signal) => {
     );
     await closeOrdemColetaQueue();
   } catch (err) {
-    console.error("Erro ao fechar fila ordem coleta:", err?.message);
+    logger.error("Erro ao fechar fila ordem coleta", { err: err?.message });
   }
 
   try {
@@ -115,7 +116,7 @@ const shutdown = async (signal) => {
     );
     await closeAverbacaoQueue();
   } catch (err) {
-    console.error("Erro ao fechar fila averbação:", err?.message);
+    logger.error("Erro ao fechar fila averbação", { err: err?.message });
   }
 
   try {
@@ -124,33 +125,33 @@ const shutdown = async (signal) => {
     );
     await closeTelemetryQueue();
   } catch (err) {
-    console.error("Erro ao fechar fila telemetria:", err?.message);
+    logger.error("Erro ao fechar fila telemetria", { err: err?.message });
   }
 
   try {
     const { closeWorkerHeartbeat } = await import("./src/lib/workerHeartbeat.js");
     await closeWorkerHeartbeat();
   } catch (err) {
-    console.error("Erro ao fechar heartbeat do worker:", err?.message);
+    logger.error("Erro ao fechar heartbeat do worker", { err: err?.message });
   }
 
   try {
     const { stopBackupScheduler } = await import("./src/utils/backupDb.js");
     stopBackupScheduler();
   } catch (err) {
-    console.error("Erro ao parar backup:", err?.message);
+    logger.error("Erro ao parar backup", { err: err?.message });
   }
 
   try {
     const { closeSentry } = await import("./src/lib/sentry.js");
     await closeSentry();
   } catch (err) {
-    console.error("Erro ao fechar Sentry:", err?.message);
+    logger.error("Erro ao fechar Sentry", { err: err?.message });
   }
 
   server.close(() => {
     clearTimeout(forceExit);
-    console.log("Servidor encerrado com sucesso.");
+    logger.info("Servidor encerrado com sucesso.");
     process.exit(0);
   });
 };

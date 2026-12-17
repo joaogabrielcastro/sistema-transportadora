@@ -11,6 +11,7 @@ process.env.PRISMA_CLIENT_ENGINE_TYPE = "library";
 
 import "dotenv/config";
 import http from "node:http";
+import { logger } from "../src/utils/logger.js";
 import { assertRedisForWorker, pingRedis } from "../src/lib/redis.js";
 import {
   closeWorkerHeartbeat,
@@ -88,14 +89,14 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, "0.0.0.0", () => {
-  console.log(`Worker ATrack ouvindo health em :${port}`);
+  logger.info(`Worker ATrack ouvindo health em :${port}`);
 });
 
 let closing = false;
 const shutdown = async (signal) => {
   if (closing) return;
   closing = true;
-  console.log(`${signal} — encerrando worker…`);
+  logger.info(`${signal} — encerrando worker…`);
   server.close();
   await closeWorkerHeartbeat().catch(() => {});
   stopTelemetryRetentionJob();

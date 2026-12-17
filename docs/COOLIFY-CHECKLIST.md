@@ -251,6 +251,16 @@ Se alguém continuar na tela velha:
 
 ---
 
+## Tamanho do banco (conferir todo mês)
+
+No terminal da API no Coolify:
+
+```bash
+node scripts/db-size.mjs
+```
+
+Mostra o tamanho do banco, as 10 maiores tabelas e quantos pontos brutos do rastreador existem. Os pontos brutos (`telemetry_events`) são apagados sozinhos depois de `TELEMETRY_RAW_RETENTION_DAYS` dias (padrão 90, entre 7 e 730). O resumo diário, o estado atual e os eventos de condução não são apagados. Se o disco do Coolify apertar, baixe o prazo (por exemplo, 60) e faça o Redeploy da API e do worker.
+
 ## Backup (recomendado)
 
 | O quê | Como |

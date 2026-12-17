@@ -362,6 +362,7 @@ model gastos {
   @@index([data_gasto])
   @@index([tipo_gasto_id])
   @@index([caminhao_id, data_gasto])
+  @@index([tenant_id, data_gasto])
   @@index([tenant_id])
   @@index([produto_id])
   @@index([motorista_id])

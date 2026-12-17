@@ -93,13 +93,13 @@ export async function assertRedisReachableInProduction() {
   if ((process.env.NODE_ENV || "development") !== "production") return;
 
   if (!isRedisConfigured()) {
-    console.error("Redis é obrigatório em produção.");
+    logger.error("Redis é obrigatório em produção.");
     process.exit(1);
   }
 
   const ping = await pingRedis();
   if (!ping.ok) {
-    console.error(
+    logger.error(
       "Redis é obrigatório em produção. Não foi possível conectar.",
     );
     process.exit(1);
@@ -110,7 +110,7 @@ export async function assertRedisReachableInProduction() {
 export async function assertRedisForWorker() {
   const production = (process.env.NODE_ENV || "development") === "production";
   if (!isRedisConfigured()) {
-    console.error(
+    logger.error(
       production
         ? "Redis é obrigatório em produção."
         : "REDIS_URL é obrigatório para o worker.",
@@ -119,7 +119,7 @@ export async function assertRedisForWorker() {
   }
   const ping = await pingRedis();
   if (!ping.ok) {
-    console.error(
+    logger.error(
       production
         ? "Redis é obrigatório em produção. Não foi possível conectar."
         : "Não foi possível conectar ao Redis do worker.",

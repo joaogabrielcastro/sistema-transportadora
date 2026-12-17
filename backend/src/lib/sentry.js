@@ -1,3 +1,5 @@
+import { logger } from "../utils/logger.js";
+
 let Sentry = null;
 
 function sentryDsn() {
@@ -23,7 +25,7 @@ export async function initSentry() {
     Sentry = mod;
     return true;
   } catch (err) {
-    console.warn("[sentry] falha ao iniciar:", err?.message || err);
+    logger.warn("[sentry] falha ao iniciar", { err: err?.message || String(err) });
     Sentry = null;
     return false;
   }

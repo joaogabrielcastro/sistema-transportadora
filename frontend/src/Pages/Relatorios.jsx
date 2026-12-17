@@ -29,6 +29,7 @@ import { formatCurrency, formatNumber, formatDate } from "../utils/formatters";
 import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
 import { useToast } from "../components/ui/useToast.js";
 import { apiFetch } from "../lib/apiClient.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 
 const tipoLabels = {
   gasto: "Gasto",
@@ -48,7 +49,7 @@ const Relatorios = () => {
   const defaultStart = new Date(new Date().setMonth(new Date().getMonth() - 1))
     .toISOString()
     .split("T")[0];
-  const defaultEnd = new Date().toISOString().split("T")[0];
+  const defaultEnd = hojeBrasilia();
   const initialTruck = searchParams.get("caminhao") || "";
   const initialStart = searchParams.get("inicio") || defaultStart;
   const initialEnd = searchParams.get("fim") || defaultEnd;

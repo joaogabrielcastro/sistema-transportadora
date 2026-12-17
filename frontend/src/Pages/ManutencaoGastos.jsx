@@ -46,6 +46,7 @@ import { useDebouncedValue } from "../hooks/useDebouncedValue.js";
 import ViagemAbertaAviso from "../components/viagens/ViagemAbertaAviso.jsx";
 import { ParadaNaManutencao } from "../components/paradas/Paradas.jsx";
 import { useParadaMutation } from "../hooks/queries/useParadasQueries.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 
 /** Intervalo sugerido para óleo / lubrificação (km e meses). */
 const OLEO_INTERVALO_KM = 10000;
@@ -289,13 +290,20 @@ const RegistroForm = ({
 
   const campoKm = (
     <FormField
-      label="Quilometragem (KM)"
+      label={isCombustivel ? "KM do painel no abastecimento" : "Quilometragem (KM)"}
       type="number"
       name="km_registro"
       value={form.km_registro}
       onChange={onChange}
       min="0"
       placeholder="KM atual do caminhão"
+      helperText={
+        isCombustivel
+          ? String(form.km_registro ?? "").trim() === ""
+            ? "Sem o km, este abastecimento não entra no consumo (km/l) nem no diesel das viagens."
+            : "Confira com o painel: é ele que calcula o consumo e o diesel de cada viagem."
+          : undefined
+      }
       className="mb-0"
     />
   );
@@ -308,7 +316,7 @@ const RegistroForm = ({
       value={form.data}
       onChange={onChange}
       required
-      max={new Date().toISOString().split("T")[0]}
+      max={hojeBrasilia()}
       className="mb-0"
     />
   );
@@ -919,7 +927,7 @@ const ManutencaoGastos = () => {
     tipo_id: "",
     nome_item: "",
     valor: "",
-    data: new Date().toISOString().split("T")[0],
+    data: hojeBrasilia(),
     observacao: "",
     oficina: "",
     km_registro: "",
@@ -1206,7 +1214,7 @@ const ManutencaoGastos = () => {
         tipo_id: "",
         nome_item: "",
         valor: "",
-        data: new Date().toISOString().split("T")[0],
+        data: hojeBrasilia(),
         observacao: "",
         oficina: "",
         km_registro: "",

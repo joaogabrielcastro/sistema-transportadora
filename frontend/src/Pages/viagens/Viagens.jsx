@@ -36,6 +36,7 @@ import {
   useViagensRelatorioQuery,
   useViagensResumoQuery,
 } from "../../hooks/queries/useViagensQueries.js";
+import DespesaRapida from "../../components/viagens/DespesaRapida.jsx";
 import {
   fmtCustoKm,
   fmtDataHora,
@@ -552,7 +553,7 @@ function Relatorio({ days, fin }) {
       </div>
       {fin ? <ResultadoPorCaminhao rows={data?.por_caminhao} /> : null}
       {fin ? <ResultadoPorViagem rows={data?.viagens} /> : null}
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 2xl:grid-cols-2 [&>*]:min-w-0">
         <TabelaGrupo title="Por caminhão" nomeLabel="Placa" rows={data?.por_caminhao} fin={fin} />
         <TabelaGrupo title="Por motorista" nomeLabel="Motorista" rows={data?.por_motorista} fin={fin} />
       </div>
@@ -606,6 +607,8 @@ export default function Viagens() {
   ];
   const aba = searchParams.get("aba") === "relatorio" && canReports ? "relatorio" : "viagens";
   const novaOpen = canCreate && searchParams.get("nova") === "1";
+  const despesaOpen =
+    userHasPermission(user, PERMISSIONS.VIAGENS_DESPESAS_CREATE) && searchParams.get("despesa") === "1";
   const setParam = (k, v) =>
     setSearchParams((cur) => {
       const next = new URLSearchParams(cur);
@@ -644,6 +647,11 @@ export default function Viagens() {
       ) : (
         <Relatorio days={days} fin={fin} />
       )}
+      <DespesaRapida
+        isOpen={despesaOpen}
+        onClose={() => setParam("despesa", null)}
+        financeiroVisivel={userHasPermission(user, PERMISSIONS.VIAGENS_FINANCEIRO)}
+      />
       <NovaViagemModal
         isOpen={novaOpen}
         canStart={canStart}

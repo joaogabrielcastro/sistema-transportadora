@@ -14,6 +14,7 @@ import {
 } from "../components/ui";
 import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
 import { calcularVidaUtilPneu } from "../utils/pneuVidaUtil.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 
 const EditPneu = () => {
   const { id } = useParams();
@@ -284,7 +285,7 @@ const EditPneu = () => {
                 value={formData.data_instalacao}
                 onChange={handleChange}
                 required
-                max={new Date().toISOString().split("T")[0]}
+                max={hojeBrasilia()}
                 error={fieldErrors.data_instalacao}
               />
 

@@ -120,7 +120,10 @@ function cargaFretePayload(form, financeiro, vencimento = false) {
 }
 
 /** Cliente, o que está carregando, peso e valor do frete — usados na criação e na edição. */
-function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, comissaoHelper, onUsarUltima }) {
+function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, comissaoHelper, onUsarUltima, compacto = false }) {
+  // No cadastro rápido, peso, comissão e vencimento ficam em "Mais detalhes"
+  // (a comissão já vem da última viagem do motorista e o vencimento do prazo do cliente).
+  const [maisAberto, setMaisAberto] = useState(false);
   const sugestoes = useViagemSugestoesQuery(enabled);
   const clientes = sugestoes.data?.clientes || [];
   const cargas = sugestoes.data?.cargas || [];
@@ -190,15 +193,6 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, 
           autoComplete="off"
           maxLength={160}
         />
-        <FormField
-          label="Peso da carga em kg (opcional)"
-          name="carga_peso_kg"
-          type="number"
-          decimals={2}
-          min={0}
-          value={form.carga_peso_kg}
-          onChange={set("carga_peso_kg")}
-        />
         {financeiro ? (
           <FormField
             label="Valor do frete (R$)"
@@ -212,6 +206,24 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, 
             helperText="Frete da ida. O frete da volta vai nos trechos abaixo."
           />
         ) : null}
+        {compacto && !maisAberto && !(form.carga_peso_kg || form.comissao_pct || form.frete_vencimento || vencimentoSugerido) ? (
+          <p className="text-sm sm:col-span-2">
+            <button type="button" className="font-medium text-primary hover:underline" onClick={() => setMaisAberto(true)}>
+              + Mais detalhes
+            </button>
+            <span className="text-text-secondary"> (peso{financeiro ? ", comissão e vencimento do frete" : " da carga"})</span>
+          </p>
+        ) : (
+          <>
+        <FormField
+          label="Peso da carga em kg (opcional)"
+          name="carga_peso_kg"
+          type="number"
+          decimals={2}
+          min={0}
+          value={form.carga_peso_kg}
+          onChange={set("carga_peso_kg")}
+        />
         {financeiro ? (
           <FormField
             label="Comissão do motorista (%)"
@@ -250,6 +262,8 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, 
             </button>
           </p>
         ) : null}
+          </>
+        )}
       </div>
       <datalist id="viagem-clientes">
         {clientes.map((c) => (
@@ -273,6 +287,7 @@ CargaFreteFields.propTypes = {
   vencimento: PropTypes.bool,
   comissaoHelper: PropTypes.string,
   onUsarUltima: PropTypes.func,
+  compacto: PropTypes.bool,
 };
 
 /**
@@ -523,6 +538,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
             enabled={isOpen}
             vencimento={vencimento}
             comissaoHelper="Em branco, usa a comissão da última viagem do motorista."
+            compacto
             onUsarUltima={(u) =>
               setForm((f) => ({
                 ...f,

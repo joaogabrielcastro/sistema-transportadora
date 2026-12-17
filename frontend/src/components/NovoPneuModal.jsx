@@ -6,6 +6,7 @@ import PneuPositionPicker from "./pneus/PneuPositionPicker.jsx";
 import { isPosicaoAllowedForCaminhao } from "../utils/pneuPosicaoMap.js";
 import { formatCaminhaoOptions } from "../utils/caminhaoOptions.js";
 import { calcularVidaUtilPneu } from "../utils/pneuVidaUtil.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 
 const NovoPneuModal = ({
   isOpen,
@@ -34,7 +35,7 @@ const NovoPneuModal = ({
     vida_util_km: "",
     status_id: "",
     observacao: "",
-    data_instalacao: new Date().toISOString().split("T")[0],
+    data_instalacao: hojeBrasilia(),
   });
 
   const caminhaoSelecionado = useMemo(
@@ -59,7 +60,7 @@ const NovoPneuModal = ({
       vida_util_km: "",
       status_id: statusNovo ? String(statusNovo.id) : "",
       observacao: "",
-      data_instalacao: new Date().toISOString().split("T")[0],
+      data_instalacao: hojeBrasilia(),
     });
     setModo(stockPneus.length > 0 ? "estoque" : "novo");
     setError("");
@@ -381,7 +382,7 @@ const NovoPneuModal = ({
             type="date"
             value={form.data_instalacao}
             onChange={handleChange}
-            max={new Date().toISOString().split("T")[0]}
+            max={hojeBrasilia()}
           />
         </div>
 

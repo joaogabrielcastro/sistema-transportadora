@@ -17,6 +17,9 @@ import OnboardingBanner from "../components/OnboardingBanner.jsx";
 import PlanQuotaBanner from "../components/PlanQuotaBanner.jsx";
 import OpsAlertsPanel from "../components/dashboard/OpsAlertsPanel.jsx";
 import { DisponibilidadeFrotaCard } from "../components/paradas/Paradas.jsx";
+import { useViagensResumoQuery } from "../hooks/queries/useViagensQueries.js";
+import { periodoMes } from "../utils/viagens.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 import ModulosOperacao from "../components/dashboard/ModulosOperacao.jsx";
 import { quickActionsFor } from "../components/layout/quickActions.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -105,11 +108,36 @@ function FleetNowCard({ rows, loading }) {
   );
 }
 
+
+/** Lucro das viagens finalizadas no mês (fretes − comissão − despesas − diesel). */
+function LucroMesCard() {
+  const mes = hojeBrasilia().slice(0, 7);
+  const params = useMemo(() => periodoMes(mes), [mes]);
+  const { data, isLoading, isError } = useViagensResumoQuery(params);
+  const d = data || {};
+  return (
+    <StatCard
+      title="Lucro das viagens no mês"
+      value={isError ? "Indisponível" : d.lucro != null ? formatCurrency(d.lucro) : "—"}
+      loading={isLoading}
+      hint={
+        d.viagens_com_frete
+          ? `${d.finalizadas ?? 0} viagem(ns) · frete ${formatCurrency(d.receita_frete ?? 0)}`
+          : "Informe o frete nas viagens para ver o lucro"
+      }
+      color={d.lucro != null && d.lucro < 0 ? "red" : "green"}
+      to="/viagens?aba=relatorio"
+      icon={<Icon name="route" />}
+    />
+  );
+}
+
 const Home = () => {
   const location = useLocation();
   const { user } = useAuth();
   const canWriteFrota = userHasPermission(user, PERMISSIONS.FROTA_WRITE);
   const canReadReports = userHasPermission(user, PERMISSIONS.REPORTS_READ);
+  const verLucroViagens = userHasPermission(user, [PERMISSIONS.VIAGENS_READ, PERMISSIONS.VIAGENS_FINANCEIRO]);
   const canReadAlerts = userHasPermission(user, PERMISSIONS.ALERTS_READ);
   const canSeeTelemetry =
     user?.features?.telemetria === true && userHasPermission(user, PERMISSIONS.TELEMETRY_READ);
@@ -189,7 +217,8 @@ const Home = () => {
         <>
           <section aria-labelledby="resumo-operacional">
             <h2 id="resumo-operacional" className="sr-only">Resumo operacional</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            <div className={`grid grid-cols-1 gap-3 sm:gap-4 ${verLucroViagens ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"}`}>
+              {verLucroViagens ? <LucroMesCard /> : null}
               {canReadReports ? (
                 <StatCard
                   title={monthName ? `Custo em ${monthName}` : "Custo no mês"}

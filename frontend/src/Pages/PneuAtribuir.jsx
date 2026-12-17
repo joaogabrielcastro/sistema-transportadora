@@ -18,8 +18,9 @@ import {
   PageHeader,
 } from "../components/ui";
 import { isPosicaoAllowedForCaminhao } from "../utils/pneuPosicaoMap.js";
+import { hojeBrasilia } from "../utils/vencimentos.js";
 
-const today = () => new Date().toISOString().split("T")[0];
+const today = () => hojeBrasilia();
 
 const createRow = (overrides = {}) => ({
   id: Date.now() + Math.random(),

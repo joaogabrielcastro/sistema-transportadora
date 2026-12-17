@@ -7,7 +7,7 @@
  * @param {string[]} columns
  * @param {Array<Array<string|number>>} data
  * @param {string} [filename]
- * @param {{ sections?: Array<{ title: string, columns: string[], rows: Array<Array<string|number>> }> }} [extra]
+ * @param {{ sections?: Array<{ title: string, columns: string[], rows: Array<Array<string|number>> }>, orientation?: "portrait"|"landscape", header?: { title: string, lines?: string[] } }} [extra]
  */
 export const exportToPDF = async (
   title,
@@ -24,20 +24,35 @@ export const exportToPDF = async (
     throw new Error("Falha ao carregar o gerador de tabelas do PDF.");
   }
 
-  const doc = new jsPDF();
+  const landscape = extra.orientation === "landscape";
+  const doc = new jsPDF({ orientation: landscape ? "landscape" : "portrait" });
+  const pageBottom = landscape ? 180 : 270;
   const sections =
     Array.isArray(extra.sections) && extra.sections.length > 0
       ? extra.sections
       : [{ title, columns, rows: data }];
 
   let startY = 16;
+  if (extra.header?.title) {
+    doc.setFontSize(16);
+    doc.text(String(extra.header.title), 14, startY);
+    startY += 6;
+    doc.setFontSize(9);
+    doc.setTextColor(100);
+    for (const line of extra.header.lines || []) {
+      doc.text(String(line), 14, startY);
+      startY += 5;
+    }
+    doc.setTextColor(0);
+    startY += 6;
+  }
 
   for (const section of sections) {
     const sectionTitle = section.title || title;
     const sectionColumns = section.columns || columns;
     const sectionRows = Array.isArray(section.rows) ? section.rows : [];
 
-    if (startY > 270) {
+    if (startY > pageBottom) {
       doc.addPage();
       startY = 16;
     }

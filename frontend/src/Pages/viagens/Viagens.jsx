@@ -528,11 +528,39 @@ function ResultadoPorViagem({ rows }) {
 }
 
 function Relatorio({ days, fin }) {
+  const { user } = useAuth();
   // Mês fechado (como o relatório de rentabilidade) ou os últimos dias escolhidos acima.
   const [mes, setMes] = useState("");
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [erroPdf, setErroPdf] = useState("");
   const meses = useMemo(() => ultimosMeses(12), []);
   const params = useMemo(() => (mes ? periodoMes(mes) : periodoDias(days)), [mes, days]);
   const { data, isLoading, isError } = useViagensRelatorioQuery(params);
+  const baixarPdf = async () => {
+    setGerandoPdf(true);
+    setErroPdf("");
+    try {
+      const [{ exportToPDF }, { secoesRelatorioViagens }] = await Promise.all([
+        import("../../utils/exportUtils.js"),
+        import("../../utils/relatorioViagensPdf.js"),
+      ]);
+      const periodo = mes ? meses.find((m) => m.value === mes)?.label ?? mes : `Últimos ${days} dias`;
+      const sections = secoesRelatorioViagens(data, { fin });
+      const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+      await exportToPDF("Relatório de viagens", [], [], `relatorio-viagens-${mes || `${days}-dias`}.pdf`, {
+        orientation: "landscape",
+        header: {
+          title: "Relatório de viagens",
+          lines: [[user?.tenantNome, `Período: ${periodo}`].filter(Boolean).join(" · "), `Gerado em ${agora}`],
+        },
+        sections: sections.length ? sections : [{ title: "Relatório de viagens", columns: ["Aviso"], rows: [] }],
+      });
+    } catch {
+      setErroPdf("Não foi possível gerar o PDF. Tente de novo.");
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
   if (isError) return <Alert type="error" message="Não foi possível carregar o relatório." />;
   if (isLoading) return <div className="card p-4"><TableSkeleton rows={5} columns={5} /></div>;
   return (
@@ -550,7 +578,19 @@ function Relatorio({ days, fin }) {
             <option key={m.value} value={m.value}>{m.label}</option>
           ))}
         </select>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          onClick={baixarPdf}
+          loading={gerandoPdf}
+          icon={<Icon name="download" className="h-4 w-4" />}
+        >
+          Baixar PDF
+        </Button>
       </div>
+      {erroPdf ? <Alert type="error" message={erroPdf} /> : null}
       {fin ? <ResultadoPorCaminhao rows={data?.por_caminhao} /> : null}
       {fin ? <ResultadoPorViagem rows={data?.viagens} /> : null}
       <div className="grid gap-5 2xl:grid-cols-2 [&>*]:min-w-0">

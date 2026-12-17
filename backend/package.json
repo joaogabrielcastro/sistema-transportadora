@@ -21,6 +21,8 @@
     "telemetry:teltonika": "node scripts/teltonika-simulate.mjs",
     "db:restore": "node scripts/restore-db.mjs",
     "job:weekly-digest": "node scripts/run-weekly-digest.mjs",
+    "job:monthly-summary": "node scripts/run-monthly-summary.mjs",
+    "tenant:usage": "node scripts/tenant-usage.mjs",
     "db:backup": "node scripts/backup-db.mjs",
     "import:trans-motin": "node scripts/import-trans-motin-historico.mjs",
     "import:trans-motin-frota": "node scripts/import-trans-motin-frota.mjs",

@@ -318,6 +318,24 @@ npm run job:weekly-digest
 
 Requer SMTP (e WhatsApp se habilitado no tenant).
 
+### Resumo mensal ao dono
+
+Cron no dia 1 de cada mês (ex.: 08:00 America/Sao_Paulo):
+
+```bash
+npm run job:monthly-summary
+```
+
+Envia o resumo do mês anterior: lucro das viagens, resultado de cada caminhão depois da manutenção, caminhões no prejuízo, pior viagem e documentos/CNH para resolver. Vai para o e-mail de alertas da empresa (ou o primeiro administrador). Usa a mesma opção de resumos por e-mail do digest semanal e não reenvia o mesmo mês. Requer SMTP; o link do relatório usa `FRONTEND_URL`.
+
+### Uso por empresa (só para você)
+
+```bash
+npm run tenant:usage
+```
+
+Lista as empresas ativas da mais parada para a mais ativa: última ação, quantas ações nos últimos 30 dias, quantos usuários usaram e os módulos mais usados. Marca "PARADA" com 14 dias sem lançamentos e "esfriando" com 7. Só lê o banco. Use `-- --dias=60` para mudar a janela.
+
 ### Sentry
 
 Crie um projeto Node e um projeto React no Sentry (https://sentry.io). Sem DSN, o sistema segue normal — só não chega alerta de 500.

@@ -35,6 +35,7 @@ model tenants {
   whatsapp_notify_phone        String?                        @db.VarChar(30)
   weekly_digest_enabled        Boolean                        @default(true)
   last_weekly_digest_at        DateTime?                      @db.Timestamptz(6)
+  last_monthly_summary_month   String?                        @db.VarChar(7)
   criado_em                    DateTime                       @default(now()) @db.Timestamptz(6)
   users                        users[]
   caminhoes                    caminhoes[]

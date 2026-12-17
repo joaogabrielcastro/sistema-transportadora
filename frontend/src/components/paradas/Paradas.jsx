@@ -8,6 +8,8 @@ import { parseApiError } from "../../lib/apiClient.js";
 import { useToast } from "../ui/useToast.js";
 import { useDisponibilidadeQuery, useParadaMutation, useParadasQuery } from "../../hooks/queries/useParadasQueries.js";
 import { fromLocalInput, toLocalInput } from "../../utils/viagens.js";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { PERMISSIONS, userHasPermission } from "../../utils/permissions.js";
 
 const MOTIVOS_PARADA = [
   { value: "oficina", label: "Oficina / manutenção" },
@@ -269,3 +271,45 @@ export function DisponibilidadeFrotaCard() {
     </section>
   );
 }
+
+/**
+ * Aviso ao abrir viagem com o caminhão parado (oficina, sinistro…). Não
+ * bloqueia: quem pode editar a frota libera o caminhão ali mesmo.
+ */
+export function AvisoCaminhaoParado({ caminhaoId, ativo }) {
+  const { user } = useAuth();
+  const podeVer = userHasPermission(user, PERMISSIONS.FROTA_READ);
+  const podeLiberar = podeVer && userHasPermission(user, PERMISSIONS.FROTA_WRITE);
+  const { data: abertas = [] } = useParadasQuery({ abertas: true }, { enabled: Boolean(ativo && podeVer) });
+  const mutation = useParadaMutation();
+  const toast = useToast();
+  const parada = caminhaoId ? abertas.find((p) => String(p.caminhao_id) === String(caminhaoId)) : null;
+  if (!parada) return null;
+
+  const liberar = async () => {
+    try {
+      await mutation.mutateAsync({ method: "POST", url: `/paradas/${parada.id}/liberar`, data: {} });
+      toast.success(`${parada.placa || "Caminhão"} liberado`);
+    } catch (err) {
+      toast.error((await parseApiError(err)).message);
+    }
+  };
+
+  return (
+    <Alert type="warning" title={`${parada.placa || "Este caminhão"} está parado: ${parada.motivo_label}`}>
+      <p>
+        Desde {fmtDia(parada.inicio)} · <Previsao parada={parada} />. Se ele já voltou, libere antes de sair.
+      </p>
+      {podeLiberar ? (
+        <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={liberar} loading={mutation.isPending}>
+          Liberar caminhão
+        </Button>
+      ) : null}
+    </Alert>
+  );
+}
+
+AvisoCaminhaoParado.propTypes = {
+  caminhaoId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  ativo: PropTypes.bool,
+};

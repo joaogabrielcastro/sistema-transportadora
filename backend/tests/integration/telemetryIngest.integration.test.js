@@ -386,3 +386,29 @@ test("mil eventos sequenciais não duplicam", { skip, timeout: 180_000 }, async 
     await cleanupTenant(fleet.tenant.tenant.id);
   }
 });
+
+test("hodômetro do rastreador atualiza o km do caminhão sem regredir nem saltar", { skip }, async () => {
+  const fleet = await makeFleet("odo");
+  const send = async (id, at, odometer) => {
+    const r = await ingest(`Device ${fleet.secret}`, point(id, at, { odometer_km: odometer }));
+    assert.equal(r.status, 202, r.body?.error);
+    await waitForTelemetryQueueIdle();
+    const t = await prisma.caminhoes.findUnique({ where: { id: fleet.truck.id }, select: { km_atual: true } });
+    return t.km_atual;
+  };
+  try {
+    // 1º ponto sozinho não muda (precisa de confirmação).
+    assert.equal(await send("o1", "2026-09-21T13:00:00.000Z", 152000.4), 1000);
+    // 2º ponto coerente confirma e atualiza.
+    assert.equal(await send("o2", "2026-09-21T13:01:00.000Z", 152001.9), 152001);
+    // Salto absurdo é ignorado.
+    assert.equal(await send("o3", "2026-09-21T13:02:00.000Z", 900000), 152001);
+    // Leitura menor não regride.
+    assert.equal(await send("o4", "2026-09-21T13:03:00.000Z", 151990), 152001);
+    // Correção manual para cima não é desfeita por leitura menor.
+    await prisma.caminhoes.update({ where: { id: fleet.truck.id }, data: { km_atual: 153000 } });
+    assert.equal(await send("o5", "2026-09-21T13:04:00.000Z", 152003), 153000);
+  } finally {
+    await cleanupTenant(fleet.tenant.tenant.id);
+  }
+});

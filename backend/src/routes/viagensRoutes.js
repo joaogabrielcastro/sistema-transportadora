@@ -31,6 +31,8 @@ router.delete("/:id", requirePermission(P.VIAGENS_READ, P.VIAGENS_DELETE), c.rem
 router.get("/:id/historico", read, c.historico);
 router.post("/:id/recebimento", fretes, financeiro, c.registrarRecebimento);
 router.delete("/:id/recebimento", fretes, financeiro, c.desfazerRecebimento);
+router.post("/:id/trechos/:trechoId/recebimento", fretes, financeiro, c.registrarRecebimento);
+router.delete("/:id/trechos/:trechoId/recebimento", fretes, financeiro, c.desfazerRecebimento);
 
 router.get("/:id/despesas", requirePermission(P.VIAGENS_READ, P.VIAGENS_DESPESAS_READ), c.listDespesas);
 router.post(

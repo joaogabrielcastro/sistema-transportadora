@@ -72,6 +72,17 @@ async function estatisticas(tenantId, ids) {
       _count: { _all: true },
     }),
   ]);
+  // Frete dos trechos de volta pagos por este cliente.
+  const trechoBase = { tenant_id: tid, cliente_id: filtroIds, valor_frete: { gt: 0 }, viagens: { status: { not: "cancelada" } } };
+  const [trGeral, trAberto, trVencido] = await Promise.all([
+    prisma.viagem_trechos.groupBy({ by: ["cliente_id"], where: trechoBase, _sum: { valor_frete: true } }),
+    prisma.viagem_trechos.groupBy({ by: ["cliente_id"], where: { ...trechoBase, frete_recebido_em: null }, _sum: { valor_frete: true } }),
+    prisma.viagem_trechos.groupBy({
+      by: ["cliente_id"],
+      where: { ...trechoBase, frete_recebido_em: null, frete_vencimento: { lt: hoje } },
+      _sum: { valor_frete: true },
+    }),
+  ]);
   const mapa = new Map();
   const get = (id) => {
     if (!mapa.has(id)) mapa.set(id, { viagens: 0, ctes: 0, frete_total: 0, em_aberto: 0, vencido: 0, ultima_viagem: null });
@@ -86,6 +97,12 @@ async function estatisticas(tenantId, ids) {
   for (const r of aberto) get(r.cliente_id).em_aberto = num(r._sum.valor_frete);
   for (const r of vencido) get(r.cliente_id).vencido = num(r._sum.valor_frete);
   for (const r of ctes) get(r.cliente_id).ctes = r._count._all;
+  for (const r of trGeral) get(r.cliente_id).frete_total += num(r._sum.valor_frete);
+  for (const r of trAberto) get(r.cliente_id).em_aberto += num(r._sum.valor_frete);
+  for (const r of trVencido) get(r.cliente_id).vencido += num(r._sum.valor_frete);
+  for (const st of mapa.values()) {
+    for (const k of ["frete_total", "em_aberto", "vencido"]) st[k] = Math.round(st[k] * 100) / 100;
+  }
   return mapa;
 }
 

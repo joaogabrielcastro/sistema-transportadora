@@ -124,7 +124,7 @@ function ResultadoViagem({ v }) {
 }
 
 /** Ida + trechos: para onde foi, com quanto peso e se voltou carregado. */
-function TrajetoViagem({ v }) {
+function TrajetoViagem({ v, fretes, onReceber, onDesfazer }) {
   const fin = v.financeiro_visivel;
   const linhas = [
     { ordem: 0, origem: v.origem, destino: v.destino, carregado: Boolean(v.carga_descricao || v.carga_peso_kg || v.valor_frete != null), cliente_nome: v.cliente_nome, carga_descricao: v.carga_descricao, carga_peso_kg: v.carga_peso_kg, valor_frete: v.valor_frete, ida: true },
@@ -147,9 +147,32 @@ function TrajetoViagem({ v }) {
             </p>
           </div>
           {fin ? (
-            <span className="whitespace-nowrap text-sm font-medium tabular-nums">
-              {l.valor_frete != null ? fmtMoney(l.valor_frete) : "—"}
-            </span>
+            <div className="flex flex-col items-end gap-1">
+              <span className="whitespace-nowrap text-sm font-medium tabular-nums">
+                {l.valor_frete != null ? fmtMoney(l.valor_frete) : "—"}
+              </span>
+              {/* Frete da volta: cobrança própria em Fretes a receber. */}
+              {fretes && !l.ida && l.frete_situacao ? (
+                <span className="flex flex-wrap items-center justify-end gap-2 text-xs">
+                  <span className={`rounded-full px-2 py-0.5 font-semibold ring-1 ${FRETE_SITUACAO[l.frete_situacao]?.cls || ""}`}>
+                    {l.frete_situacao === "recebido"
+                      ? `Recebido ${fmtDia(l.frete_recebido_em)}`
+                      : l.frete_vencimento
+                        ? `${FRETE_SITUACAO[l.frete_situacao]?.label} · ${fmtDia(l.frete_vencimento)}`
+                        : FRETE_SITUACAO[l.frete_situacao]?.label}
+                  </span>
+                  {l.frete_situacao === "recebido" ? (
+                    <button type="button" className="font-medium text-text-secondary underline-offset-2 hover:underline" onClick={() => onDesfazer(l)}>
+                      Desfazer
+                    </button>
+                  ) : (
+                    <button type="button" className="font-medium text-secondary underline-offset-2 hover:underline" onClick={() => onReceber(l)}>
+                      Recebido
+                    </button>
+                  )}
+                </span>
+              ) : null}
+            </div>
           ) : null}
         </li>
       ))}
@@ -178,6 +201,7 @@ export default function ViagemDetail() {
   const iniciar = useViagemMutation();
   const [modal, setModal] = useState(null); // encerrar | editar | cancelar | despesa | excluir | excluirViagem
   const [despesaSel, setDespesaSel] = useState(null);
+  const [trechoSel, setTrechoSel] = useState(null);
   const [historicoTodo, setHistoricoTodo] = useState(false);
   const close = () => {
     setModal(null);
@@ -371,7 +395,12 @@ export default function ViagemDetail() {
 
           {v.trechos?.length ? (
             <Card title="Trajeto" subtitle="Ida e volta: para onde foi, com quanto peso e se voltou carregado">
-              <TrajetoViagem v={v} />
+              <TrajetoViagem
+                v={v}
+                fretes={Boolean(fretes)}
+                onReceber={(t) => { setTrechoSel(t); setModal("receberTrecho"); }}
+                onDesfazer={(t) => { setTrechoSel(t); setModal("desfazerTrecho"); }}
+              />
             </Card>
           ) : null}
 
@@ -536,6 +565,20 @@ export default function ViagemDetail() {
       <EncerrarViagemModal viagem={v} isOpen={modal === "encerrar"} onClose={close} />
       <EditarViagemModal viagem={v} isOpen={modal === "editar"} onClose={close} />
       <RecebimentoFreteModal viagem={v} isOpen={modal === "receber"} onClose={close} />
+      <RecebimentoFreteModal
+        viagem={trechoSel ? { ...v, trecho_id: trechoSel.id, origem: trechoSel.origem, destino: trechoSel.destino, cliente_nome: trechoSel.cliente_nome, valor_frete: trechoSel.valor_frete } : null}
+        isOpen={modal === "receberTrecho"}
+        onClose={close}
+      />
+      <MotivoModal
+        isOpen={modal === "desfazerTrecho"}
+        onClose={close}
+        title="Desfazer o recebimento do frete da volta?"
+        description="O frete do trecho volta para Fretes a receber. O motivo fica no histórico da viagem."
+        confirmLabel="Desfazer recebimento"
+        request={{ method: "DELETE", url: `/viagens/${v.id}/trechos/${trechoSel?.id}/recebimento` }}
+        successMessage="Recebimento desfeito"
+      />
       <MotivoModal
         isOpen={modal === "desfazerRecebimento"}
         onClose={close}

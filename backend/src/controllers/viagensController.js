@@ -20,6 +20,7 @@ import {
 
 const actor = (req) => req.context?.user || {};
 const id = (req) => Number(req.params.id);
+const trechoId = (req) => (req.params.trechoId ? Number(req.params.trechoId) : null);
 
 /** Multipart manda campos como texto e o campo do arquivo; só os do schema seguem. */
 const despesaBody = (req) => {
@@ -52,13 +53,13 @@ export const viagensController = {
 
   registrarRecebimento: catchAsync(async (req, res) => {
     const body = recebimentoFreteSchema.parse(req.body || {});
-    const data = await ViagemService.registrarRecebimento(requireTenantId(req), actor(req), id(req), body);
+    const data = await ViagemService.registrarRecebimento(requireTenantId(req), actor(req), id(req), body, trechoId(req));
     res.json({ success: true, data, message: "Frete marcado como recebido" });
   }),
 
   desfazerRecebimento: catchAsync(async (req, res) => {
     const body = desfazerRecebimentoSchema.parse(req.body || {});
-    const data = await ViagemService.desfazerRecebimento(requireTenantId(req), actor(req), id(req), body);
+    const data = await ViagemService.desfazerRecebimento(requireTenantId(req), actor(req), id(req), body, trechoId(req));
     res.json({ success: true, data, message: "Recebimento desfeito" });
   }),
 

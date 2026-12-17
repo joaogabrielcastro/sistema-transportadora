@@ -15,6 +15,7 @@ import {
 import { fmtKm, fromLocalInput, hojeIso, toLocalInput } from "../../utils/viagens.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { featureEnabled } from "../../utils/billing.js";
+import { AvisoCaminhaoParado } from "../paradas/Paradas.jsx";
 
 /** Vencimento do frete só aparece com o módulo Fretes a receber (Gestão Total). */
 function useFretesReceber() {
@@ -438,6 +439,7 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
       <Modal isOpen={isOpen} onClose={mutation.isPending ? undefined : onClose} title="Nova viagem" size="lg">
         <form onSubmit={submit} className="space-y-4">
           {error ? <Alert type="error" message={error} /> : null}
+          <AvisoCaminhaoParado caminhaoId={form.caminhao_id} ativo={isOpen} />
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
               label="Caminhão"
@@ -1078,7 +1080,11 @@ export function RecebimentoFreteModal({ viagem, isOpen, onClose }) {
     e.preventDefault();
     setError("");
     try {
-      await mutation.mutateAsync({ method: "POST", url: `/viagens/${viagem.id}/recebimento`, data: { recebido_em: data } });
+      // Cobrança de um trecho de volta (Fretes a receber traz trecho_id) ou da ida.
+      const url = viagem.trecho_id
+        ? `/viagens/${viagem.id}/trechos/${viagem.trecho_id}/recebimento`
+        : `/viagens/${viagem.id}/recebimento`;
+      await mutation.mutateAsync({ method: "POST", url, data: { recebido_em: data } });
       toast.success("Frete marcado como recebido");
       onClose();
     } catch (err) {
@@ -1090,10 +1096,11 @@ export function RecebimentoFreteModal({ viagem, isOpen, onClose }) {
     : "—";
   return (
     <Portal>
-      <Modal isOpen={isOpen} onClose={mutation.isPending ? undefined : onClose} title={`Receber frete da viagem nº ${viagem.numero}`} size="md">
+      <Modal isOpen={isOpen} onClose={mutation.isPending ? undefined : onClose} title={viagem.trecho_id ? `Receber frete da volta · viagem nº ${viagem.numero}` : `Receber frete da viagem nº ${viagem.numero}`} size="md">
         <form onSubmit={submit} className="space-y-4">
           {error ? <Alert type="error" message={error} /> : null}
           <p className="text-sm text-text-secondary">
+            {viagem.trecho_id ? `${viagem.origem} → ${viagem.destino} · ` : ""}
             {viagem.cliente_nome ? `${viagem.cliente_nome} · ` : ""}
             <span className="font-semibold tabular-nums text-text-primary">{valor}</span>
           </p>

@@ -97,8 +97,11 @@ const num = (v) => (v == null ? null : Number(v));
 
 // ——— Apresentação ———
 
-function presentTrecho(t, vis) {
+function presentTrecho(t, vis, status) {
+  const hoje = dataLocalBrasil(new Date());
+  const sit = vis.financeiro ? situacaoFrete({ ...t, status }, hoje) : null;
   return {
+    id: t.id,
     ordem: t.ordem,
     origem: t.origem,
     destino: t.destino,
@@ -107,6 +110,11 @@ function presentTrecho(t, vis) {
     carga_descricao: t.carga_descricao ?? null,
     carga_peso_kg: num(t.carga_peso_kg),
     valor_frete: vis.financeiro ? num(t.valor_frete) : null,
+    cliente_id: t.cliente_id ?? null,
+    frete_vencimento: vis.financeiro ? diaIso(t.frete_vencimento) : null,
+    frete_recebido_em: vis.financeiro ? diaIso(t.frete_recebido_em) : null,
+    frete_situacao: sit,
+    dias_atraso: sit === "vencido" ? diasAtraso(t.frete_vencimento, hoje) : null,
   };
 }
 
@@ -157,7 +165,7 @@ function presentViagem(v, totals, vis, resultados = null) {
     lucro: vis.financeiro ? (res ? res.lucro : ind.lucro) : null,
     margem_pct: vis.financeiro ? (res ? res.margem_pct : ind.margem_pct) : null,
     comissao_pct: vis.financeiro ? num(v.comissao_pct) : null,
-    trechos: (v.viagem_trechos || []).map((tr) => presentTrecho(tr, vis)),
+    trechos: (v.viagem_trechos || []).map((tr) => presentTrecho(tr, vis, v.status)),
     /** Fretes, comissão, diesel pelos km e lucro ou prejuízo (só com acesso financeiro). */
     resultado: res,
     frete_vencimento: vis.financeiro ? diaIso(v.frete_vencimento) : null,
@@ -308,6 +316,64 @@ function trechoData(tenantId, viagemId, t, i) {
     carga_peso_kg: t.carregado === false ? null : t.carga_peso_kg ?? null,
     valor_frete: t.carregado === false ? null : t.valor_frete ?? null,
   };
+}
+
+function trechoDaViagem(v, trechoId) {
+  const t = (v.viagem_trechos || []).find((tr) => tr.id === Number(trechoId));
+  if (!t) throw httpError("Trecho não encontrado nesta viagem.", 404, "TRECHO_NAO_ENCONTRADO");
+  return t;
+}
+
+const rotuloTrecho = (t) => `${t.origem} → ${t.destino}`;
+
+/** Vencimento padrão do frete: saída + prazo de pagamento do cliente. */
+async function vencimentoPadrao(tx, tenantId, clienteId, saidaEm) {
+  if (!clienteId || !saidaEm) return null;
+  const c = await tx.fiscal_clientes.findFirst({
+    where: { id: Number(clienteId), tenant_id: Number(tenantId) },
+    select: { prazo_pagamento_dias: true },
+  });
+  const prazo = Number(c?.prazo_pagamento_dias);
+  if (!Number.isInteger(prazo) || prazo <= 0) return null;
+  const d = new Date(`${dataLocalBrasil(new Date(saidaEm))}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + prazo);
+  return d;
+}
+
+/**
+ * Grava os trechos da viagem (substitui os anteriores). Cada trecho com frete
+ * vira uma cobrança: liga ao cliente cadastrado, usa o vencimento informado
+ * (ou o prazo do cliente) e mantém o recebimento quando o trecho na mesma
+ * posição continua com o mesmo cliente e o mesmo valor.
+ */
+async function gravarTrechos(tx, tenantId, viagemId, saidaEm, novos, antigos = []) {
+  const data = [];
+  for (let i = 0; i < novos.length; i += 1) {
+    const t = novos[i];
+    const row = trechoData(tenantId, viagemId, t, i);
+    let clienteId = null;
+    if (row.cliente_nome) {
+      const c = await ClienteService.resolverParaViagem(tx, tenantId, { cliente_nome: row.cliente_nome });
+      clienteId = c?.cliente_id ?? null;
+      if (c?.cliente_nome) row.cliente_nome = c.cliente_nome;
+    }
+    const temFrete = Number(row.valor_frete) > 0;
+    const old = antigos[i];
+    const mesmaCobranca =
+      Boolean(old) &&
+      temFrete &&
+      Number(old.valor_frete) === Number(row.valor_frete) &&
+      (old.cliente_nome ?? "").toLocaleLowerCase("pt-BR") === (row.cliente_nome ?? "").toLocaleLowerCase("pt-BR");
+    let venc = t.frete_vencimento !== undefined ? t.frete_vencimento : mesmaCobranca ? old.frete_vencimento : undefined;
+    if (venc === undefined) venc = temFrete ? await vencimentoPadrao(tx, tenantId, clienteId, saidaEm) : null;
+    data.push({
+      ...row,
+      cliente_id: clienteId,
+      frete_vencimento: temFrete ? venc ?? null : null,
+      frete_recebido_em: mesmaCobranca ? old.frete_recebido_em ?? null : null,
+    });
+  }
+  if (data.length) await tx.viagem_trechos.createMany({ data });
 }
 
 /** Resumo legível dos trechos para o histórico ("Iretama → São Francisco (soja) · vazio → Colombo"). */
@@ -496,7 +562,7 @@ export class ViagemService {
           },
         });
         if (body.trechos?.length) {
-          await tx.viagem_trechos.createMany({ data: body.trechos.map((t, i) => trechoData(tenantId, v.id, t, i)) });
+          await gravarTrechos(tx, tenantId, v.id, v.saida_em, body.trechos);
         }
         if (body.iniciar) await historico(tx, tenantId, v.id, actor, "iniciada");
         if (body.iniciar) await syncKmFromRegistro(caminhao.id, body.km_inicial, { tx, tenantId });
@@ -661,7 +727,7 @@ export class ViagemService {
       if (extra.trechos) {
         await tx.viagem_trechos.deleteMany({ where: { viagem_id: v.id } });
         if (trechosNovos.length) {
-          await tx.viagem_trechos.createMany({ data: trechosNovos.map((t, i) => trechoData(tenantId, v.id, t, i)) });
+          await gravarTrechos(tx, tenantId, v.id, merged.saida_em, trechosNovos, v.viagem_trechos || []);
         }
       }
       await historico(tx, tenantId, v.id, actor, "editada", { alteracoes, motivo });
@@ -745,23 +811,41 @@ export class ViagemService {
   static async aReceber(tenantId, actor, q = {}) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para ver valores de frete.");
     const hoje = dataLocalBrasil(new Date());
+    const tid = Number(tenantId);
     const base = {
-      tenant_id: Number(tenantId),
+      tenant_id: tid,
       status: { not: "cancelada" },
       valor_frete: { gt: 0 },
     };
+    // Trechos de volta com frete: cada um é uma cobrança própria.
+    const baseTrecho = { tenant_id: tid, valor_frete: { gt: 0 }, viagens: { status: { not: "cancelada" } } };
     const where = { ...base, frete_recebido_em: null };
+    const whereTrecho = { ...baseTrecho, frete_recebido_em: null };
     if (q.cliente) {
-      where.cliente_nome = q.cliente === "__sem_cliente__" ? null : { equals: q.cliente, mode: "insensitive" };
+      const filtro = q.cliente === "__sem_cliente__" ? null : { equals: q.cliente, mode: "insensitive" };
+      where.cliente_nome = filtro;
+      whereTrecho.cliente_nome = filtro;
     }
     const inicio30 = new Date(`${hoje}T00:00:00Z`);
     inicio30.setUTCDate(inicio30.getUTCDate() - 30);
 
-    const [rows, recebidos] = await Promise.all([
+    const [viagensAbertas, trechosAbertos, recebidos, recebidosTrechos] = await Promise.all([
       prisma.viagens.findMany({
         where,
         include: { caminhoes: { select: { id: true, placa: true } } },
         orderBy: [{ frete_vencimento: { sort: "asc", nulls: "last" } }, { saida_em: "asc" }],
+        take: 1000,
+      }),
+      prisma.viagem_trechos.findMany({
+        where: whereTrecho,
+        include: {
+          viagens: {
+            select: {
+              id: true, numero: true, status: true, saida_em: true, chegada_em: true,
+              caminhoes: { select: { id: true, placa: true } },
+            },
+          },
+        },
         take: 1000,
       }),
       prisma.viagens.aggregate({
@@ -769,7 +853,37 @@ export class ViagemService {
         _sum: { valor_frete: true },
         _count: true,
       }),
+      prisma.viagem_trechos.aggregate({
+        where: { ...baseTrecho, frete_recebido_em: { gte: inicio30 } },
+        _sum: { valor_frete: true },
+        _count: true,
+      }),
     ]);
+
+    const rows = [
+      ...viagensAbertas.map((v) => ({ ...v, _chave: `v${v.id}`, _trecho: null })),
+      ...trechosAbertos.map((t) => ({
+        id: t.viagens.id,
+        numero: t.viagens.numero,
+        status: t.viagens.status,
+        saida_em: t.viagens.saida_em,
+        chegada_em: t.viagens.chegada_em,
+        caminhoes: t.viagens.caminhoes,
+        cliente_nome: t.cliente_nome,
+        origem: t.origem,
+        destino: t.destino,
+        valor_frete: t.valor_frete,
+        frete_vencimento: t.frete_vencimento,
+        frete_recebido_em: t.frete_recebido_em,
+        _chave: `t${t.id}`,
+        _trecho: { id: t.id, ordem: t.ordem },
+      })),
+    ].sort((a, b) => {
+      const va = diaIso(a.frete_vencimento);
+      const vb = diaIso(b.frete_vencimento);
+      if (va !== vb) return !va ? 1 : !vb ? -1 : va < vb ? -1 : 1;
+      return new Date(a.saida_em) - new Date(b.saida_em);
+    });
 
     const totais = { a_receber: 0, vencido: 0, a_vencer: 0, sem_vencimento: 0, qtd: 0, qtd_vencidas: 0 };
     const porCliente = new Map();
@@ -811,6 +925,9 @@ export class ViagemService {
       if (!(q.situacao && q.situacao !== sit)) {
         viagens.push({
           id: v.id,
+          chave: v._chave,
+          trecho_id: v._trecho?.id ?? null,
+          trecho_ordem: v._trecho?.ordem ?? null,
           numero: v.numero,
           status: v.status,
           cliente_nome: nome,
@@ -836,46 +953,61 @@ export class ViagemService {
     return {
       hoje,
       totais,
-      recebido_30d: { valor: round(Number(recebidos._sum.valor_frete ?? 0)), qtd: recebidos._count },
+      recebido_30d: {
+        valor: round(Number(recebidos._sum.valor_frete ?? 0) + Number(recebidosTrechos._sum.valor_frete ?? 0)),
+        qtd: recebidos._count + recebidosTrechos._count,
+      },
       clientes,
       viagens,
     };
   }
 
-  /** Marca o frete da viagem como recebido. */
-  static async registrarRecebimento(tenantId, actor, id, { recebido_em }) {
+  /** Marca o frete da viagem (ou de um trecho de volta) como recebido. */
+  static async registrarRecebimento(tenantId, actor, id, { recebido_em }, trechoId = null) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para registrar recebimento de frete.");
     const v = await loadViagem(prisma, tenantId, id);
     if (v.status === "cancelada") throw httpError("Viagem cancelada não tem frete a receber.", 409, "VIAGEM_STATUS");
-    if (!(Number(v.valor_frete) > 0)) {
+    const alvo = trechoId ? trechoDaViagem(v, trechoId) : v;
+    if (!(Number(alvo.valor_frete) > 0)) {
       throw httpError("Informe o valor do frete antes de registrar o recebimento.", 400, "FRETE_SEM_VALOR");
     }
     assertNotFuture(recebido_em, "A data de recebimento");
     const dia = diaIso(recebido_em);
     await prisma.$transaction(async (tx) => {
-      await tx.viagens.updateMany({
-        where: { id: v.id, tenant_id: Number(tenantId) },
-        data: { frete_recebido_em: new Date(`${dia}T00:00:00Z`) },
-      });
+      const data = { frete_recebido_em: new Date(`${dia}T00:00:00Z`) };
+      if (trechoId) {
+        await tx.viagem_trechos.updateMany({ where: { id: alvo.id, viagem_id: v.id, tenant_id: Number(tenantId) }, data });
+      } else {
+        await tx.viagens.updateMany({ where: { id: v.id, tenant_id: Number(tenantId) }, data });
+      }
       await historico(tx, tenantId, v.id, actor, "frete_recebido", {
-        alteracoes: { frete_recebido_em: { de: diaIso(v.frete_recebido_em), para: dia } },
+        alteracoes: {
+          ...(trechoId ? { trecho: rotuloTrecho(alvo) } : {}),
+          frete_recebido_em: { de: diaIso(alvo.frete_recebido_em), para: dia },
+        },
       });
     });
     return this.get(tenantId, actor, v.id);
   }
 
   /** Desfaz um recebimento lançado por engano. */
-  static async desfazerRecebimento(tenantId, actor, id, { motivo }) {
+  static async desfazerRecebimento(tenantId, actor, id, { motivo }, trechoId = null) {
     assertPermission(actor.permissions, PERMISSIONS.VIAGENS_FINANCEIRO, "Sem permissão para alterar recebimento de frete.");
     const v = await loadViagem(prisma, tenantId, id);
-    if (!v.frete_recebido_em) throw httpError("O frete desta viagem não está marcado como recebido.", 409, "FRETE_NAO_RECEBIDO");
+    const alvo = trechoId ? trechoDaViagem(v, trechoId) : v;
+    if (!alvo.frete_recebido_em) throw httpError("O frete desta viagem não está marcado como recebido.", 409, "FRETE_NAO_RECEBIDO");
     await prisma.$transaction(async (tx) => {
-      await tx.viagens.updateMany({
-        where: { id: v.id, tenant_id: Number(tenantId) },
-        data: { frete_recebido_em: null },
-      });
+      const data = { frete_recebido_em: null };
+      if (trechoId) {
+        await tx.viagem_trechos.updateMany({ where: { id: alvo.id, viagem_id: v.id, tenant_id: Number(tenantId) }, data });
+      } else {
+        await tx.viagens.updateMany({ where: { id: v.id, tenant_id: Number(tenantId) }, data });
+      }
       await historico(tx, tenantId, v.id, actor, "recebimento_desfeito", {
-        alteracoes: { frete_recebido_em: { de: diaIso(v.frete_recebido_em), para: null } },
+        alteracoes: {
+          ...(trechoId ? { trecho: rotuloTrecho(alvo) } : {}),
+          frete_recebido_em: { de: diaIso(alvo.frete_recebido_em), para: null },
+        },
         motivo,
       });
     });
@@ -1383,7 +1515,8 @@ function trechosMudaram(antes = [], depois = []) {
       (a.cliente_nome ?? null) !== (b.cliente_nome ?? null) ||
       (a.carga_descricao ?? null) !== (b.carga_descricao ?? null) ||
       n(a.carga_peso_kg) !== n(b.carga_peso_kg) ||
-      n(a.valor_frete) !== n(b.valor_frete)
+      n(a.valor_frete) !== n(b.valor_frete) ||
+      (d.frete_vencimento !== undefined && diaIso(d.frete_vencimento) !== diaIso(b.frete_vencimento))
     );
   });
 }

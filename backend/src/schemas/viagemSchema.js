@@ -42,6 +42,8 @@ const trechoSchema = z
     carga_descricao: textoOpcional(160),
     carga_peso_kg: pesoOpcional,
     valor_frete: dinheiroOpcional,
+    /** Vencimento do frete deste trecho (em branco: prazo do cliente). */
+    frete_vencimento: cargaFrete.frete_vencimento,
   })
   .strict();
 

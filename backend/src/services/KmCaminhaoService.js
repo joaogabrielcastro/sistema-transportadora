@@ -173,3 +173,70 @@ export async function recalculateKmAtual(caminhaoId, { tx = null, tenantId = nul
   });
   return true;
 }
+
+/** Maior distância aceita entre duas leituras seguidas do hodômetro (km). */
+export const TELEMETRIA_SALTO_MAX_KM = 1500;
+/** Hodômetro acima disso é leitura inválida do barramento (ex.: 0xFFFFFFFF). */
+const TELEMETRIA_KM_MAX = 9_999_999;
+
+/**
+ * Decide se a leitura do hodômetro do rastreador pode atualizar km_atual.
+ * Só vale quando confirmada pela leitura anterior do mesmo caminhão
+ * (evita que um valor lixo do barramento CAN suba o km de uma vez).
+ */
+export function resolveKmTelemetria(atual, odometroKm, anteriorKm) {
+  const km = Math.floor(Number(odometroKm));
+  if (!Number.isFinite(km) || km <= 0 || km > TELEMETRIA_KM_MAX) {
+    return { apply: false, reason: "invalid" };
+  }
+  if (km <= Number(atual ?? 0)) return { apply: false, reason: "not_ahead" };
+  const prev = Number(anteriorKm);
+  if (anteriorKm == null || !Number.isFinite(prev) || prev <= 0) {
+    return { apply: false, reason: "unconfirmed" };
+  }
+  const delta = km - prev;
+  if (delta < 0 || delta > TELEMETRIA_SALTO_MAX_KM) {
+    return { apply: false, reason: "jump" };
+  }
+  return { apply: true, km };
+}
+
+/**
+ * Atualiza km_atual pelo hodômetro do rastreador (FMS/CAN), sem regredir.
+ * Grava no máximo uma vez por km rodado.
+ */
+export async function syncKmFromTelemetria({ tenantId, caminhaoId, odometroKm, recordedAt }) {
+  if (!caminhaoId || odometroKm == null) return false;
+  const tenant = Number(tenantId);
+  const id = Number(caminhaoId);
+  const caminhao = await prisma.caminhoes.findFirst({
+    where: { id, tenant_id: tenant },
+    select: { km_atual: true },
+  });
+  if (!caminhao) return false;
+  if (Math.floor(Number(odometroKm)) <= Number(caminhao.km_atual ?? 0)) return false;
+
+  const anterior = await prisma.telemetry_events.findFirst({
+    where: {
+      tenant_id: tenant,
+      caminhao_id: id,
+      odometro_km: { not: null },
+      registrado_em: { lt: new Date(recordedAt) },
+    },
+    orderBy: { registrado_em: "desc" },
+    select: { odometro_km: true },
+  });
+
+  const decision = resolveKmTelemetria(caminhao.km_atual, odometroKm, anterior?.odometro_km);
+  if (!decision.apply) return false;
+
+  const result = await prisma.caminhoes.updateMany({
+    where: {
+      id,
+      tenant_id: tenant,
+      OR: [{ km_atual: null }, { km_atual: { lt: decision.km } }],
+    },
+    data: { km_atual: decision.km },
+  });
+  return result.count > 0;
+}

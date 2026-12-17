@@ -38,12 +38,14 @@ import GastoDetalhesFields from "../components/gasto/GastoDetalhesFields.jsx";
 import CombustivelXmlImport from "../components/gasto/CombustivelXmlImport.jsx";
 import { formatCurrency, formatDate } from "../utils/formatters.js";
 import { useAuth } from "../context/AuthContext.jsx";
-import { apiFetch } from "../lib/apiClient.js";
+import { apiFetch, parseApiError } from "../lib/apiClient.js";
 import { extractApiArray } from "../utils/extractApiArray.js";
 import { featureEnabled } from "../utils/billing.js";
 import { PERMISSIONS, userHasPermission } from "../utils/permissions.js";
 import { useDebouncedValue } from "../hooks/useDebouncedValue.js";
 import ViagemAbertaAviso from "../components/viagens/ViagemAbertaAviso.jsx";
+import { ParadaNaManutencao } from "../components/paradas/Paradas.jsx";
+import { useParadaMutation } from "../hooks/queries/useParadasQueries.js";
 
 /** Intervalo sugerido para óleo / lubrificação (km e meses). */
 const OLEO_INTERVALO_KM = 10000;
@@ -374,6 +376,13 @@ const RegistroForm = ({
                 className="mb-0"
                 maxLength={FIELD_LIMITS.OFICINA}
               />
+              {!form.id && (
+                <ParadaNaManutencao
+                  caminhaoId={form.caminhao_id}
+                  acao={form.parada_acao}
+                  onChange={(patch) => onControleChange?.(patch)}
+                />
+              )}
             </FormSection>
 
             {campoEstoque}
@@ -811,6 +820,34 @@ const HistoricoRegistros = ({
 const ManutencaoGastos = () => {
   const { post, delete: del } = useApiMutation();
   const toast = useToast();
+  const paradaMutation = useParadaMutation();
+
+  // Depois de salvar a manutenção: abre ou libera a parada do caminhão.
+  // Uma falha aqui não desfaz a manutenção já salva; só avisa.
+  const aplicarParada = async (caminhaoId) => {
+    try {
+      if (form.parada_acao === "parar") {
+        const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+        await paradaMutation.mutateAsync({
+          method: "POST",
+          url: "/paradas",
+          data: {
+            caminhao_id: caminhaoId,
+            motivo: "oficina",
+            descricao: String(form.nome_item || "").trim() || null,
+            local: String(form.oficina || "").trim() || null,
+            inicio: form.data && form.data < hoje ? `${form.data}T08:00:00-03:00` : new Date().toISOString(),
+          },
+        });
+        toast.success("Caminhão marcado como parado na oficina.");
+      } else if (form.parada_acao === "liberar" && form.parada_id) {
+        await paradaMutation.mutateAsync({ method: "POST", url: `/paradas/${form.parada_id}/liberar`, data: {} });
+        toast.success("Caminhão liberado.");
+      }
+    } catch (err) {
+      toast.warning(`Manutenção salva, mas a situação do caminhão não mudou: ${(await parseApiError(err)).message}`);
+    }
+  };
   const { user } = useAuth();
   const canWrite = userHasPermission(user, PERMISSIONS.GASTOS_WRITE);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -991,6 +1028,8 @@ const ManutencaoGastos = () => {
     setForm((prev) => ({
       ...prev,
       caminhao_id: caminhaoId,
+      parada_acao: "",
+      parada_id: null,
       km_registro: caminhaoSelecionado?.km_atual || "",
       motorista_id:
         prev.motorista_id ||
@@ -1154,6 +1193,7 @@ const ManutencaoGastos = () => {
             : 1;
         }
         await post("/checklist", payload, { skipSuccessToast: true });
+        await aplicarParada(caminhaoId);
       }
 
       await refetch();

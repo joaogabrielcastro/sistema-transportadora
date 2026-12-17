@@ -313,3 +313,51 @@ AvisoCaminhaoParado.propTypes = {
   caminhaoId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   ativo: PropTypes.bool,
 };
+
+/**
+ * No lançamento de manutenção: marcar o caminhão como parado na oficina,
+ * ou liberar a parada aberta quando o serviço terminou. A ação roda
+ * depois que a manutenção é salva (ver ManutencaoGastos).
+ */
+export function ParadaNaManutencao({ caminhaoId, acao, onChange }) {
+  const { user } = useAuth();
+  const pode = userHasPermission(user, PERMISSIONS.FROTA_READ) && userHasPermission(user, PERMISSIONS.FROTA_WRITE);
+  const { data: abertas = [] } = useParadasQuery({ abertas: true }, { enabled: Boolean(pode && caminhaoId) });
+  if (!pode || !caminhaoId) return null;
+  const parada = abertas.find((p) => String(p.caminhao_id) === String(caminhaoId)) || null;
+  const marcado = parada ? acao === "liberar" : acao === "parar";
+  const toggle = (e) =>
+    onChange({
+      parada_acao: e.target.checked ? (parada ? "liberar" : "parar") : "",
+      parada_id: e.target.checked && parada ? parada.id : null,
+    });
+
+  return (
+    <label className="flex items-start gap-3 rounded-lg border border-border bg-slate-50 px-4 py-3 text-sm sm:col-span-2 lg:col-span-3">
+      <input type="checkbox" className="mt-0.5 h-4 w-4" checked={marcado} onChange={toggle} />
+      <span>
+        {parada ? (
+          <>
+            <span className="font-medium text-text-primary">Serviço concluído: liberar o caminhão</span>
+            <span className="block text-text-secondary">
+              Está parado desde {fmtDia(parada.inicio)} ({parada.motivo_label}). Ao salvar, volta a ficar disponível.
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="font-medium text-text-primary">O caminhão ficou parado na oficina</span>
+            <span className="block text-text-secondary">
+              Ao salvar, ele aparece como parado no painel até você liberar.
+            </span>
+          </>
+        )}
+      </span>
+    </label>
+  );
+}
+
+ParadaNaManutencao.propTypes = {
+  caminhaoId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  acao: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+};

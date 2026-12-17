@@ -16,6 +16,8 @@ import { fmtKm, fromLocalInput, hojeIso, toLocalInput } from "../../utils/viagen
 import { useAuth } from "../../context/AuthContext.jsx";
 import { featureEnabled } from "../../utils/billing.js";
 import { AvisoCaminhaoParado } from "../paradas/Paradas.jsx";
+import AvisoVencimentos from "./AvisoVencimentos.jsx";
+import { useCaminhaoByPlacaQuery } from "../../hooks/queries/useCaminhoesQuery.js";
 
 /** Vencimento do frete só aparece com o módulo Fretes a receber (Gestão Total). */
 function useFretesReceber() {
@@ -118,7 +120,7 @@ function cargaFretePayload(form, financeiro, vencimento = false) {
 }
 
 /** Cliente, o que está carregando, peso e valor do frete — usados na criação e na edição. */
-function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, comissaoHelper }) {
+function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, comissaoHelper, onUsarUltima }) {
   const sugestoes = useViagemSugestoesQuery(enabled);
   const clientes = sugestoes.data?.clientes || [];
   const cargas = sugestoes.data?.cargas || [];
@@ -127,6 +129,21 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, 
   const clienteCadastrado = nomeCliente
     ? cadastro.find((c) => c.nome.trim().toLowerCase() === nomeCliente.toLowerCase())
     : null;
+  // Cliente cadastrado: sugere a carga e a rota da última viagem dele.
+  // Só para um nome já conhecido (cadastro ou viagens anteriores), não a cada letra.
+  const clienteConhecido =
+    clienteCadastrado?.nome ||
+    (nomeCliente ? clientes.find((c) => String(c).trim().toLowerCase() === nomeCliente.toLowerCase()) : null) ||
+    null;
+  const ultima = useQuery({
+    queryKey: [...queryKeys.viagens.list({ cliente: clienteConhecido, limit: 1 }), "ultima"],
+    enabled: Boolean(onUsarUltima && enabled && clienteConhecido),
+    queryFn: async () => {
+      const res = await apiFetch({ method: "GET", url: "/viagens", params: { cliente: clienteConhecido, limit: 1 } });
+      return (res?.data?.items ?? extractApiArray(res))[0] || null;
+    },
+  });
+  const ultimaViagem = onUsarUltima && clienteConhecido ? ultima.data : null;
   // Prazo do cliente: sugere o vencimento a partir da saída.
   let vencimentoSugerido = null;
   if (clienteCadastrado?.prazo_pagamento_dias != null && form.saida_em) {
@@ -155,6 +172,14 @@ function CargaFreteFields({ form, set, financeiro, enabled, vencimento = false, 
               : undefined
           }
         />
+        {ultimaViagem && (ultimaViagem.carga_descricao || ultimaViagem.destino) && (
+          <p className="text-xs text-text-secondary sm:col-span-2 -mt-2">
+            Última viagem deste cliente: {[ultimaViagem.carga_descricao, `${ultimaViagem.origem} → ${ultimaViagem.destino}`].filter(Boolean).join(" · ")}.{" "}
+            <button type="button" className="font-medium text-primary hover:underline" onClick={() => onUsarUltima(ultimaViagem)}>
+              Usar
+            </button>
+          </p>
+        )}
         <FormField
           label="O que está carregando (opcional)"
           name="carga_descricao"
@@ -247,6 +272,7 @@ CargaFreteFields.propTypes = {
   enabled: PropTypes.bool,
   vencimento: PropTypes.bool,
   comissaoHelper: PropTypes.string,
+  onUsarUltima: PropTypes.func,
 };
 
 /**
@@ -440,6 +466,11 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
         <form onSubmit={submit} className="space-y-4">
           {error ? <Alert type="error" message={error} /> : null}
           <AvisoCaminhaoParado caminhaoId={form.caminhao_id} ativo={isOpen} />
+          <AvisoVencimentos
+            caminhao={caminhao}
+            motorista={motoristas.find((m) => String(m.id) === String(form.motorista_id))}
+            ativo={isOpen}
+          />
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
               label="Caminhão"
@@ -492,6 +523,14 @@ export function NovaViagemModal({ isOpen, onClose, onCreated, canStart, canFinan
             enabled={isOpen}
             vencimento={vencimento}
             comissaoHelper="Em branco, usa a comissão da última viagem do motorista."
+            onUsarUltima={(u) =>
+              setForm((f) => ({
+                ...f,
+                origem: f.origem || u.origem || "",
+                destino: f.destino || u.destino || "",
+                carga_descricao: u.carga_descricao || f.carga_descricao,
+              }))
+            }
           />
           <TrechosFields form={form} setForm={setForm} financeiro={Boolean(canFinanceiro)} />
           <FormField
@@ -556,6 +595,15 @@ export function EncerrarViagemModal({ viagem, isOpen, onClose }) {
   }, [isOpen]);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const km = form.km_final === "" ? null : Number(form.km_final) - Number(viagem?.km_inicial || 0);
+  // Km final sugerido: o km atual do caminhão (o rastreador atualiza sozinho),
+  // quando já passou do km de saída.
+  const { data: caminhaoAtual } = useCaminhaoByPlacaQuery(isOpen ? viagem?.caminhao?.placa : null);
+  const kmSugerido = Number(caminhaoAtual?.km_atual || 0) > Number(viagem?.km_inicial || 0) ? Number(caminhaoAtual.km_atual) : null;
+  useEffect(() => {
+    if (isOpen && kmSugerido != null) {
+      setForm((f) => (f.km_final === "" ? { ...f, km_final: String(kmSugerido) } : f));
+    }
+  }, [isOpen, kmSugerido]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -597,7 +645,11 @@ export function EncerrarViagemModal({ viagem, isOpen, onClose }) {
               value={form.km_final}
               onChange={set("km_final")}
               helperText={
-                km == null ? `Mínimo ${fmtKm(viagem.km_inicial)}` : km < 0 ? "Menor que o km inicial" : `Percorrido: ${fmtKm(km)}`
+                km == null
+                  ? `Mínimo ${fmtKm(viagem.km_inicial)}`
+                  : km < 0
+                    ? "Menor que o km inicial"
+                    : `Percorrido: ${fmtKm(km)}${kmSugerido != null && Number(form.km_final) === kmSugerido ? " · km atual do caminhão" : ""}`
               }
               error={km != null && km < 0 ? "Km final menor que o inicial" : undefined}
               required

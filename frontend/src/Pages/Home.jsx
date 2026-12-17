@@ -17,7 +17,7 @@ import OnboardingBanner from "../components/OnboardingBanner.jsx";
 import PlanQuotaBanner from "../components/PlanQuotaBanner.jsx";
 import OpsAlertsPanel from "../components/dashboard/OpsAlertsPanel.jsx";
 import { DisponibilidadeFrotaCard } from "../components/paradas/Paradas.jsx";
-import { useViagensResumoQuery } from "../hooks/queries/useViagensQueries.js";
+import { useViagensRelatorioQuery, useViagensResumoQuery } from "../hooks/queries/useViagensQueries.js";
 import { periodoMes } from "../utils/viagens.js";
 import { hojeBrasilia } from "../utils/vencimentos.js";
 import ModulosOperacao from "../components/dashboard/ModulosOperacao.jsx";
@@ -108,6 +108,37 @@ function FleetNowCard({ rows, loading }) {
   );
 }
 
+
+/**
+ * Caminhões no prejuízo no mês: lucro das viagens − custos fora delas
+ * (manutenção, pneus, seguro…). Só aparece quando há algum no vermelho.
+ */
+function CaminhoesPrejuizo() {
+  const mes = hojeBrasilia().slice(0, 7);
+  const params = useMemo(() => periodoMes(mes), [mes]);
+  const { data } = useViagensRelatorioQuery(params);
+  const negativos = (data?.por_caminhao || [])
+    .filter((r) => r.resultado_periodo != null && r.resultado_periodo < 0)
+    .sort((a, b) => a.resultado_periodo - b.resultado_periodo);
+  if (!negativos.length) return null;
+  return (
+    <Link
+      to="/viagens?aba=relatorio"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 hover:bg-red-100"
+    >
+      <span className="font-semibold">
+        {negativos.length === 1 ? "1 caminhão no prejuízo" : `${negativos.length} caminhões no prejuízo`} este mês:
+      </span>
+      {negativos.slice(0, 4).map((r) => (
+        <span key={String(r.id)} className="tabular-nums">
+          <span className="font-mono font-semibold">{r.nome}</span> {formatCurrency(r.resultado_periodo)}
+        </span>
+      ))}
+      {negativos.length > 4 ? <span>e mais {negativos.length - 4}</span> : null}
+      <span className="ml-auto font-medium">Ver relatório →</span>
+    </Link>
+  );
+}
 
 /** Lucro das viagens finalizadas no mês (fretes − comissão − despesas − diesel). */
 function LucroMesCard() {
@@ -264,6 +295,8 @@ const Home = () => {
               />
             </div>
           </section>
+
+          {verLucroViagens && userHasPermission(user, PERMISSIONS.VIAGENS_REPORTS) ? <CaminhoesPrejuizo /> : null}
 
           {userHasPermission(user, PERMISSIONS.FROTA_READ) ? <DisponibilidadeFrotaCard /> : null}
 

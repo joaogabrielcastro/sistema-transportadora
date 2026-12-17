@@ -571,6 +571,11 @@ export default function CteForm({
   const [criandoCliente, setCriandoCliente] = useState(false);
   const [erroCliente, setErroCliente] = useState("");
   const [fase, setFase] = useState(0);
+  const [maisOperacao, setMaisOperacao] = useState(
+    () =>
+      Boolean(inicial.form.contrato_frete_id) ||
+      (inicial.form.rntrc && inicial.form.rntrc.length !== 8),
+  );
   const [extraClientes, setExtraClientes] = useState([]);
   const [lendoXml, setLendoXml] = useState(false);
   const [xmlMsg, setXmlMsg] = useState("");
@@ -1168,20 +1173,40 @@ export default function CteForm({
             className="mb-0"
           />
 
+          <MoneyField
+            label="Valor da prestação (serviço)"
+            value={form.valor_prestacao}
+            onChange={(e) => set("valor_prestacao", e.target.value)}
+            placeholder="0,00"
+            className="mb-0"
+          />
+
+          {!maisOperacao && (
+            <div className="text-sm text-slate-600 sm:col-span-2">
+              Emissão{" "}
+              {form.dt_emissao
+                ? `${form.dt_emissao.slice(8, 10)}/${form.dt_emissao.slice(5, 7)}/${form.dt_emissao.slice(0, 4)} ${form.dt_emissao.slice(11, 16)}`
+                : "agora"}
+              {form.rntrc ? ` · RNTRC ${form.rntrc}` : ""}
+              {form.ciot ? ` · CIOT ${form.ciot}` : ""}
+              {" · "}
+              <button
+                type="button"
+                className="font-medium text-primary hover:underline"
+                onClick={() => setMaisOperacao(true)}
+              >
+                + Mais detalhes (data, RNTRC, CIOT)
+              </button>
+            </div>
+          )}
+          {maisOperacao && (
+            <>
           <FormField
             label="Data/hora de emissão"
             type="datetime-local"
             value={form.dt_emissao}
             onChange={(e) => set("dt_emissao", e.target.value)}
             required
-            className="mb-0"
-          />
-
-          <MoneyField
-            label="Valor da prestação (serviço)"
-            value={form.valor_prestacao}
-            onChange={(e) => set("valor_prestacao", e.target.value)}
-            placeholder="0,00"
             className="mb-0"
           />
 
@@ -1229,6 +1254,8 @@ export default function CteForm({
             helperText="Opcional. Código da ANTT desta operação — não é o número do contrato."
             className="mb-0"
           />
+            </>
+          )}
         </div>
 
         {/* ------------------------------------------------------------------ */}

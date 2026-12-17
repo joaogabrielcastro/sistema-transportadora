@@ -6,15 +6,7 @@ import {
   STATUS_PAGAMENTO_LABEL,
 } from "../utils/gastoDetalhes.js";
 import { classifyTipoGasto } from "../utils/tipoGastoUtils.js";
-
-const formatCurrency = (value) =>
-  new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(Number(value) || 0);
-
-const formatDate = (value) =>
-  value ? new Date(value).toLocaleDateString("pt-BR") : "—";
+import { formatCurrency as formatMoeda, formatDateOuTraco } from "../utils/formatters.js";
 
 const formatKm = (value) => {
   if (value == null || value === "" || value === "N/A") return "—";
@@ -53,9 +45,9 @@ const RegistroDetailModal = ({ registro, onClose }) => {
             />
             <Row
               label="Data"
-              value={formatDate(registro.data || registro.data_gasto)}
+              value={formatDateOuTraco(registro.data || registro.data_gasto)}
             />
-            <Row label="Valor" value={formatCurrency(registro.valor)} highlight />
+            <Row label="Valor" value={formatMoeda(registro.valor)} highlight />
             <Row label="KM" value={formatKm(registro.km_registro)} />
             {registro.quantidade_combustivel != null &&
               registro.quantidade_combustivel !== "N/A" && (
@@ -79,7 +71,7 @@ const RegistroDetailModal = ({ registro, onClose }) => {
             {registro.data_vencimento && (
               <Row
                 label="Vencimento"
-                value={formatDate(registro.data_vencimento)}
+                value={formatDateOuTraco(registro.data_vencimento)}
               />
             )}
             {Object.entries(registro.detalhes || {})
@@ -115,9 +107,9 @@ const RegistroDetailModal = ({ registro, onClose }) => {
             />
             <Row
               label="Data"
-              value={formatDate(registro.data || registro.data_manutencao)}
+              value={formatDateOuTraco(registro.data || registro.data_manutencao)}
             />
-            <Row label="Valor" value={formatCurrency(registro.valor)} highlight />
+            <Row label="Valor" value={formatMoeda(registro.valor)} highlight />
             <Row
               label="KM"
               value={formatKm(registro.km_manutencao ?? registro.km_registro)}
@@ -134,7 +126,7 @@ const RegistroDetailModal = ({ registro, onClose }) => {
             {registro.proxima_data && (
               <Row
                 label="Próxima troca (data)"
-                value={formatDate(registro.proxima_data)}
+                value={formatDateOuTraco(registro.proxima_data)}
               />
             )}
             {registro.observacao && (
@@ -159,7 +151,7 @@ const RegistroDetailModal = ({ registro, onClose }) => {
             />
             <Row
               label="Instalação"
-              value={formatDate(registro.data_instalacao)}
+              value={formatDateOuTraco(registro.data_instalacao)}
             />
             <Row label="KM instalação" value={formatKm(registro.km_instalacao)} />
             {registro.vida_util_km != null && (

@@ -43,6 +43,7 @@ import { extractApiArray } from "../utils/extractApiArray.js";
 import { featureEnabled } from "../utils/billing.js";
 import { PERMISSIONS, userHasPermission } from "../utils/permissions.js";
 import { useDebouncedValue } from "../hooks/useDebouncedValue.js";
+import ViagemAbertaAviso from "../components/viagens/ViagemAbertaAviso.jsx";
 
 /** Intervalo sugerido para óleo / lubrificação (km e meses). */
 const OLEO_INTERVALO_KM = 10000;
@@ -445,6 +446,7 @@ const RegistroForm = ({
           <>
             <FormSection step={1} title="Caminhão, KM e data">
               {campoCaminhao}
+              <ViagemAbertaAviso caminhaoId={form.caminhao_id} />
               {campoKm}
               {campoData}
             </FormSection>

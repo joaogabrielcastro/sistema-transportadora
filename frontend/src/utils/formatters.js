@@ -118,3 +118,13 @@ export function lastMonthsIsoRange(months = 6, now = new Date()) {
   };
   return { startDate: toIso(start), endDate: toIso(end) };
 }
+
+/** Moeda ou "—" quando não há valor (listas e detalhes fiscais). */
+export const formatMoneyOuTraco = (value) =>
+  value == null || value === "" || Number.isNaN(Number(value)) ? "—" : formatCurrency(Number(value));
+
+/** Data (dd/mm/aaaa) no horário de Brasília ou "—". Datas sem hora não voltam um dia. */
+export const formatDateOuTraco = (value) => formatDate(value) || "—";
+
+/** Data e hora no horário de Brasília ou "—". */
+export const formatDateTimeOuTraco = (value) => formatDateTime(value) || "—";
